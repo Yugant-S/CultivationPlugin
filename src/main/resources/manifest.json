@@ -1,0 +1,22 @@
+{
+    "Group": "GratefulCoast",
+    "Name": "CultivationPlugin",
+    "Version": "0.0.2",
+    "Description": "An Cultivation plugin for HyTale!",
+    "Authors": [
+        {
+            "Name": "GratefulCoast"
+        }
+    ],
+    "Website": "example.org",
+    "ServerVersion": "*",
+    "Dependencies": {
+        
+    },
+    "OptionalDependencies": {
+        
+    },
+    "DisabledByDefault": false,
+    "Main": "org.gratefulcoast.plugin.ExamplePlugin",
+    "IncludesAssetPack": true
+}
