@@ -5,14 +5,21 @@ import com.hypixel.hytale.component.Store;
 import com.hypixel.hytale.server.core.Message;
 import com.hypixel.hytale.server.core.command.system.AbstractCommand;
 import com.hypixel.hytale.server.core.command.system.CommandContext;
+import com.hypixel.hytale.server.core.command.system.arguments.system.RequiredArg;
+import com.hypixel.hytale.server.core.command.system.arguments.types.ArgTypes;
 import com.hypixel.hytale.server.core.command.system.basecommands.AbstractPlayerCommand;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import org.gratefulcoast.plugin.component.QiComponent;
+import org.gratefulcoast.plugin.component.StatsComponent;
 import org.gratefulcoast.plugin.cultivation.CultivationLogic;
+import org.gratefulcoast.plugin.power.PowerRating;
+import org.gratefulcoast.plugin.stats.Stat;
+import org.gratefulcoast.plugin.stats.StatCalculator;
 
 import javax.annotation.Nonnull;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 public class CultivationCommand extends AbstractCommand {
@@ -24,17 +31,22 @@ public class CultivationCommand extends AbstractCommand {
         this.addSubCommand(new Meditate());
         this.addSubCommand(new Deepen());
         this.addSubCommand(new Breakthrough());
+        this.addSubCommand(new Stats());
+        this.addSubCommand(new Breakdown());
+        this.addSubCommand(new Allocate());
+        this.addSubCommand(new GrantPoints());
+        this.addSubCommand(new Power());
         this.setPermissionGroups(new String[]{"hytale:None"});
     }
 
     @Nonnull
     @Override
     protected CompletableFuture<Void> execute(@Nonnull CommandContext context) {
-        context.sendMessage(Message.raw("Try: /cultivation status | meditate | deepen | breakthrough"));
+        context.sendMessage(Message.raw("Try: /cultivation status | meditate | deepen | breakthrough"
+                + " | stats | breakdown | allocate <stat> <amount> | power"));
         return CompletableFuture.completedFuture(null);
     }
 
-    /** Shared setup for every player subcommand. */
     private abstract static class PlayerSub extends AbstractPlayerCommand {
         PlayerSub(String name, String description, String alias) {
             super(name, description);
@@ -42,7 +54,8 @@ public class CultivationCommand extends AbstractCommand {
             this.setPermissionGroups(new String[]{"hytale:None"});
         }
 
-        protected abstract String run(QiComponent c);
+        protected abstract String run(CommandContext context, Store<EntityStore> store,
+                                      Ref<EntityStore> ref, QiComponent c);
 
         @Override
         protected void execute(@Nonnull CommandContext context,
@@ -51,30 +64,117 @@ public class CultivationCommand extends AbstractCommand {
                                @Nonnull PlayerRef playerRef,
                                @Nonnull World world) {
             QiComponent c = CultivationLogic.getOrCreate(store, ref);
-            playerRef.sendMessage(Message.raw(run(c)));
+            playerRef.sendMessage(Message.raw(run(context, store, ref, c)));
         }
     }
 
     private static final class Status extends PlayerSub {
         Status() { super("status", "Show your cultivation.", "st"); }
-        @Override protected String run(QiComponent c) { return CultivationLogic.status(c); }
+        @Override protected String run(CommandContext ctx, Store<EntityStore> store,
+                                       Ref<EntityStore> ref, QiComponent c) {
+            return CultivationLogic.status(c);
+        }
     }
 
     private static final class Meditate extends PlayerSub {
         Meditate() { super("meditate", "Gather qi (test version).", "med"); }
-        @Override protected String run(QiComponent c) {
-            CultivationLogic.addProgress(c, CultivationLogic.testGain(c));
-            return CultivationLogic.status(c);
+        @Override protected String run(CommandContext ctx, Store<EntityStore> store,
+                                       Ref<EntityStore> ref, QiComponent c) {
+            StatsComponent stats = CultivationLogic.getOrCreateStats(store, ref);
+            int before = stats.getUnspent();
+            CultivationLogic.addProgress(c, stats, CultivationLogic.testGain(c));
+            int gained = stats.getUnspent() - before;
+            return CultivationLogic.status(c) + (gained > 0 ? "\n(+" + gained + " stat points)" : "");
         }
     }
 
     private static final class Deepen extends PlayerSub {
         Deepen() { super("deepen", "Push past the breakthrough level.", "dp"); }
-        @Override protected String run(QiComponent c) { return CultivationLogic.deepen(c); }
+        @Override protected String run(CommandContext ctx, Store<EntityStore> store,
+                                       Ref<EntityStore> ref, QiComponent c) {
+            return CultivationLogic.deepen(c, CultivationLogic.getOrCreateStats(store, ref));
+        }
     }
 
     private static final class Breakthrough extends PlayerSub {
         Breakthrough() { super("breakthrough", "Attempt a breakthrough.", "bt"); }
-        @Override protected String run(QiComponent c) { return CultivationLogic.breakthrough(c); }
+        @Override protected String run(CommandContext ctx, Store<EntityStore> store,
+                                       Ref<EntityStore> ref, QiComponent c) {
+            return CultivationLogic.breakthrough(c, CultivationLogic.getOrCreateStats(store, ref));
+        }
+    }
+
+    private static final class Stats extends PlayerSub {
+        Stats() { super("stats", "Show your stats.", "sx"); }
+        @Override protected String run(CommandContext ctx, Store<EntityStore> store,
+                                       Ref<EntityStore> ref, QiComponent c) {
+            StatsComponent stats = CultivationLogic.getOrCreateStats(store, ref);
+            Map<Stat, Double> values = StatCalculator.compute(stats, c);
+            StringBuilder sb = new StringBuilder("Your stats:");
+            for (Stat s : Stat.values()) {
+                sb.append("\n").append(s.displayName()).append(": ")
+                        .append(String.format("%.1f", values.get(s)));
+            }
+            sb.append("\nUnspent points: ").append(stats.getUnspent());
+            return sb.toString();
+        }
+    }
+
+    private static final class Breakdown extends PlayerSub {
+        Breakdown() { super("breakdown", "Show where your stats come from.", "bd"); }
+        @Override protected String run(CommandContext ctx, Store<EntityStore> store,
+                                       Ref<EntityStore> ref, QiComponent c) {
+            return StatCalculator.describe(CultivationLogic.getOrCreateStats(store, ref), c);
+        }
+    }
+
+    private static final class Allocate extends PlayerSub {
+        private final RequiredArg<String> statArg =
+                this.withRequiredArg("stat", "Which stat, e.g. might", ArgTypes.STRING);
+        private final RequiredArg<Integer> amountArg =
+                this.withRequiredArg("amount", "How many points to spend", ArgTypes.INTEGER);
+
+        Allocate() { super("allocate", "Spend stat points.", "al"); }
+
+        @Override protected String run(CommandContext ctx, Store<EntityStore> store,
+                                       Ref<EntityStore> ref, QiComponent c) {
+            StatsComponent stats = CultivationLogic.getOrCreateStats(store, ref);
+            String statName = this.statArg.get(ctx);
+            int amount = this.amountArg.get(ctx);
+            return CultivationLogic.allocate(stats, statName, amount);
+        }
+    }
+
+    /** TEST ONLY: remove before real players use the server. */
+    private static final class GrantPoints extends PlayerSub {
+        private final RequiredArg<Integer> amountArg =
+                this.withRequiredArg("amount", "Test points to give yourself", ArgTypes.INTEGER);
+
+        GrantPoints() { super("grantpoints", "Give yourself test points.", "gp"); }
+
+        @Override protected String run(CommandContext ctx, Store<EntityStore> store,
+                                       Ref<EntityStore> ref, QiComponent c) {
+            return CultivationLogic.grantPoints(
+                    CultivationLogic.getOrCreateStats(store, ref), this.amountArg.get(ctx));
+        }
+    }
+
+    private static final class Power extends PlayerSub {
+        Power() { super("power", "Show your combat power.", "pw"); }
+        @Override protected String run(CommandContext ctx, Store<EntityStore> store,
+                                       Ref<EntityStore> ref, QiComponent c) {
+            StatsComponent stats = CultivationLogic.getOrCreateStats(store, ref);
+            double fullness = PowerRating.fullness(c);
+            double advantage = PowerRating.statAdvantage(stats, c);
+            double overreach = PowerRating.overreach(stats, c);
+            double exponent = PowerRating.exponent(stats, c);
+            double cp = PowerRating.combatPower(stats, c);
+            String cpText = cp >= 1_000_000 ? String.format("%.3e", cp) : String.format("%,.1f", cp);
+            return "Realm progress: " + String.format("%.0f%%", fullness * 100)
+                    + "\nStat advantage: x" + String.format("%.2f", advantage)
+                    + "\nOverreach: " + String.format("%+.2f", overreach)
+                    + "\nPower exponent: " + String.format("%.2f", exponent)
+                    + "\nCombat power: " + cpText;
+        }
     }
 }

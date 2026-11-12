@@ -4,8 +4,10 @@ import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.Store;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import org.gratefulcoast.plugin.component.QiComponent;
+import org.gratefulcoast.plugin.component.StatsComponent;
 import org.gratefulcoast.plugin.realm.RealmDef;
 import org.gratefulcoast.plugin.realm.RealmLadder;
+import org.gratefulcoast.plugin.stats.Stat;
 
 public final class CultivationLogic {
 
@@ -16,6 +18,16 @@ public final class CultivationLogic {
 
     private CultivationLogic() {}
 
+    // ----- point grants (placeholder numbers, tune freely) -----
+
+    /** Points for each level gained. Higher realms give more. */
+    public static int pointsPerLevel(int realmIndex) { return 3 + realmIndex; }
+
+    /** Points for breaking through into a realm. Higher realms give more. */
+    public static int breakthroughPoints(int newRealmIndex) { return 10 + 5 * newRealmIndex; }
+
+    // ----- component access -----
+
     public static QiComponent getOrCreate(Store<EntityStore> store, Ref<EntityStore> ref) {
         QiComponent c = store.getComponent(ref, QiComponent.getComponentType());
         if (c == null) {
@@ -25,7 +37,29 @@ public final class CultivationLogic {
         return c;
     }
 
-    public static void addProgress(QiComponent c, long amount) {
+    public static StatsComponent getOrCreateStats(Store<EntityStore> store, Ref<EntityStore> ref) {
+        StatsComponent s = store.getComponent(ref, StatsComponent.getComponentType());
+        if (s == null) {
+            s = new StatsComponent();
+            store.addComponent(ref, StatsComponent.getComponentType(), s);
+        }
+        return s;
+    }
+
+    // ----- progress -----
+
+    /** Adds qi, handles automatic level-ups, and grants stat points for levels gained. */
+    public static void addProgress(QiComponent c, StatsComponent stats, long amount) {
+        int oldLevel = c.getLevel();
+        applyProgress(c, amount);
+        int gained = c.getLevel() - oldLevel;
+        if (gained > 0) {
+            int realmIndex = RealmLadder.indexOf(RealmLadder.byId(c.getRealmId()));
+            stats.addUnspent(gained * pointsPerLevel(realmIndex));
+        }
+    }
+
+    private static void applyProgress(QiComponent c, long amount) {
         RealmDef realm = RealmLadder.byId(c.getRealmId());
         c.setQi(c.getQi() + amount);
 
@@ -54,7 +88,7 @@ public final class CultivationLogic {
         return RealmLadder.costToAdvance(realm, c.getLevel());
     }
 
-    public static String deepen(QiComponent c) {
+    public static String deepen(QiComponent c, StatsComponent stats) {
         RealmDef realm = RealmLadder.byId(c.getRealmId());
         if (realm.meridianBased() || c.getLevel() < realm.breakthroughLevel()) {
             return "You can only deepen once your qi is full at the breakthrough level.";
@@ -68,10 +102,12 @@ public final class CultivationLogic {
         }
         c.setQi(0);
         c.setLevel(c.getLevel() + 1);
-        return "You deepen your cultivation to level " + c.getLevel() + ".";
+        int points = pointsPerLevel(RealmLadder.indexOf(realm));
+        stats.addUnspent(points);
+        return "You deepen your cultivation to level " + c.getLevel() + ". (+" + points + " stat points)";
     }
 
-    public static String breakthrough(QiComponent c) {
+    public static String breakthrough(QiComponent c, StatsComponent stats) {
         RealmDef realm = RealmLadder.byId(c.getRealmId());
 
         if (realm.meridianBased()) {
@@ -101,7 +137,9 @@ public final class CultivationLogic {
         c.setRealmId(next.id());
         c.setLevel(1);
         c.setQi(0);
-        return "Breakthrough! You enter " + next.name() + ".";
+        int points = breakthroughPoints(RealmLadder.indexOf(next));
+        stats.addUnspent(points);
+        return "Breakthrough! You enter " + next.name() + ". (+" + points + " stat points)";
     }
 
     public static String status(QiComponent c) {
@@ -120,6 +158,30 @@ public final class CultivationLogic {
             sb.append("Meridians kept: ").append(c.getMeridians());
         }
         return sb.toString();
+    }
+
+    // ----- stat points -----
+
+    public static String allocate(StatsComponent stats, String statName, int amount) {
+        Stat stat = Stat.fromName(statName);
+        if (stat == null) {
+            return "Unknown stat. Choose from: vitality, might, resilience, swiftness, spirit, insight.";
+        }
+        if (amount <= 0) return "Amount must be at least 1.";
+        if (amount > stats.getUnspent()) {
+            return "You only have " + stats.getUnspent() + " unspent points.";
+        }
+        stats.addAllocated(stat, amount);
+        stats.addUnspent(-amount);
+        return "Added " + amount + " to " + stat.displayName() + " (" + stats.getAllocated(stat)
+                + " spent there, " + stats.getUnspent() + " points left).";
+    }
+
+    /** TEST ONLY: remove before real players use the server. */
+    public static String grantPoints(StatsComponent stats, int amount) {
+        if (amount <= 0 || amount > 100_000) return "Amount must be between 1 and 100000.";
+        stats.addUnspent(amount);
+        return "Granted " + amount + " test points. Unspent: " + stats.getUnspent() + ".";
     }
 
     private static String fmt(long n) { return String.format("%,d", n); }

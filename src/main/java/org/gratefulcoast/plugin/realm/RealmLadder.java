@@ -31,6 +31,10 @@ public final class RealmLadder {
         groupMultiplier = Math.max(1.0, config.getGroupMultiplier());
     }
 
+    public static int indexOf(RealmDef realm) {
+        return Math.max(0, realms.indexOf(realm));
+    }
+
     /** Finds a realm by id. Unknown or empty ids fall back to the first realm. */
     public static RealmDef byId(String id) {
         for (RealmDef r : realms) {

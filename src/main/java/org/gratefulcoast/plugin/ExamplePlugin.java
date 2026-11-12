@@ -6,6 +6,7 @@ import com.hypixel.hytale.server.core.plugin.JavaPluginInit;
 import org.gratefulcoast.plugin.command.CultivationCommand;
 import org.gratefulcoast.plugin.component.QiComponent;
 import com.hypixel.hytale.server.core.util.Config;
+import org.gratefulcoast.plugin.component.StatsComponent;
 import org.gratefulcoast.plugin.realm.RealmLadder;
 import org.gratefulcoast.plugin.realm.RealmLadderConfig;
 import javax.annotation.Nonnull;
@@ -36,6 +37,9 @@ public class ExamplePlugin extends JavaPlugin {
         QiComponent.setComponentType(
                 this.getEntityStoreRegistry().registerComponent(
                         QiComponent.class, "GratefulCoastQi", QiComponent.CODEC));
+        StatsComponent.setComponentType(
+                this.getEntityStoreRegistry().registerComponent(
+                        StatsComponent.class, "GratefulCoastStats", StatsComponent.CODEC));
 
         this.getCommandRegistry().registerCommand(new CultivationCommand());
         this.getCommandRegistry().registerCommand(new ExampleCommand(
