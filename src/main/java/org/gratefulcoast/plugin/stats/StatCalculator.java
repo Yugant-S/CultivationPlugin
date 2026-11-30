@@ -15,19 +15,20 @@ import java.util.Map;
 public final class StatCalculator {
 
     public static final double BASE_STAT = 10.0;
+    public static final double REALM_STAT_FACTOR = 2.0;  // stats multiply by this per realm
+    public static final double PROGRESS_SHARE = 0.7;     // share of that growth earned inside the realm
+
+    public static double realmScale(QiComponent cult) {
+        int index = RealmLadder.indexOf(RealmLadder.byId(cult.getRealmId()));
+        double position = index + PROGRESS_SHARE * PowerRating.fullness(cult);
+        return Math.pow(REALM_STAT_FACTOR, position);
+    }
 
     private StatCalculator() {}
 
     /** Every bonus that applies to this character. New power systems add their lines here. */
     public static List<StatModifier> collectModifiers(QiComponent cult) {
         List<StatModifier> mods = new ArrayList<>();
-
-        int realmIndex = RealmLadder.indexOf(RealmLadder.byId(cult.getRealmId()));
-        double progress = PowerRating.fullness(cult);
-        for (Stat s : Stat.values()) {
-            mods.add(new StatModifier("Realm", s, realmIndex * 10.0, 0.0, true));
-            mods.add(new StatModifier("Realm progress", s, progress * 8.0, 0.0, true));
-        }
 
         int required = Math.min(cult.getMeridians(), CultivationLogic.MERIDIAN_MIN);
         int surplus = Math.max(0, cult.getMeridians() - CultivationLogic.MERIDIAN_MIN);
@@ -75,8 +76,9 @@ public final class StatCalculator {
             percent.merge(mod.stat(), mod.percent(), Double::sum);
         }
         Map<Stat, Double> result = new EnumMap<>(Stat.class);
+        double scale = realmScale(cult);
         for (Stat s : Stat.values()) {
-            result.put(s, flat.get(s) * (1.0 + percent.get(s)));
+            result.put(s, flat.get(s) * (1.0 + percent.get(s)) * scale);
         }
         return result;
     }
@@ -85,6 +87,7 @@ public final class StatCalculator {
     public static String describe(StatsComponent stats, QiComponent cult) {
         StringBuilder sb = new StringBuilder("Where your stats come from:\n");
         sb.append("Base: +").append((int) BASE_STAT).append(" to every stat\n");
+        sb.append("Realm scaling: x").append(String.format("%.2f", realmScale(cult))).append("\n");
 
         StringBuilder spent = new StringBuilder();
         for (Stat s : Stat.values()) {
