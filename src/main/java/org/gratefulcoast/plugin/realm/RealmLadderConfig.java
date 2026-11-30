@@ -31,7 +31,13 @@ public class RealmLadderConfig {
         return new RealmEntry[]{
                 new RealmEntry("houtian",     "Houtian (Acquired)", 9,  9, 0,    true),
                 new RealmEntry("xiantian",    "Xiantian (Innate)",  9,  9, 200,  false),
-                new RealmEntry("qi_refining", "Qi Refining",        13, 9, 2000, false)
+                new RealmEntry("qi_refining", "Qi Refining",        13, 9, 2000, false),
+                new RealmEntry("foundation",  "Foundation Establishment", 9, 9, 20000, false,
+                        new EntryOptionEntry[]{
+                                new EntryOptionEntry("human",    "Human Foundation",    9,  "",                     0.0f),
+                                new EntryOptionEntry("earthly",  "Earthly Foundation",  11, "foundation_pill_high", 0.5f),
+                                new EntryOptionEntry("heavenly", "Heavenly Foundation", 13, "heavenly_treasure",    1.5f)
+                        })
         };
     }
 }

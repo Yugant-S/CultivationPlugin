@@ -8,6 +8,7 @@ import org.gratefulcoast.plugin.realm.RealmDef;
 import org.gratefulcoast.plugin.realm.RealmLadder;
 import org.gratefulcoast.plugin.stats.Stat;
 import org.gratefulcoast.plugin.stats.StatCalculator;
+import org.gratefulcoast.plugin.realm.EntryOption;
 
 import java.util.EnumMap;
 import java.util.Map;
@@ -28,6 +29,11 @@ public class Simulation {
         play("RUSH: break through as soon as allowed", false, false);
         play("MAX: finish every realm completely first", true, false);
         play("RUSH + every point into Might", false, true);
+        foundationRun("human", 9, "");
+        foundationRun("earthly", 11, "foundation_pill_high");
+        foundationRun("heavenly", 13, "heavenly_treasure");
+        foundationRefusals();
+
         System.out.println();
         System.out.println(failures == 0 ? "ALL CHECKS PASSED" : failures + " CHECK(S) FAILED");
     }
@@ -53,8 +59,8 @@ public class Simulation {
                     if (spendInMight) spend(s);
                     continue;
                 }
-                if (msg.startsWith("The next realm")) {
-                    System.out.println("(end of the ladder at " + realm.name() + ")");
+                if (msg.startsWith("The next realm") || msg.startsWith("You must choose")) {
+                    System.out.println("(stopped at " + realm.name() + ": the next step needs a choice)");
                     return;
                 }
             }
@@ -118,5 +124,91 @@ public class Simulation {
                 what, RealmLadder.byId(c.getRealmId()).id(), c.getLevel(), c.getMeridians(),
                 PowerRating.exponent(s, c), fmtPower(PowerRating.combatPower(s, c)),
                 PowerRating.statAdvantage(s, c), st.get(Stat.VITALITY), st.get(Stat.MIGHT), s.getUnspent());
+    }
+
+    private static boolean climbToQiRefining(QiComponent c, StatsComponent s, int level) {
+        for (int step = 0; step < 5000; step++) {
+            RealmDef realm = RealmLadder.byId(c.getRealmId());
+            if (realm.id().equals("qi_refining") && c.getLevel() >= level
+                    && c.getQi() >= RealmLadder.costToAdvance(realm, c.getLevel())) return true;
+            if (!realm.id().equals("qi_refining")) {
+                if (CultivationLogic.breakthrough(c, s).startsWith("Breakthrough!")) continue;
+            } else if (c.getLevel() >= realm.breakthroughLevel()
+                    && CultivationLogic.deepen(c, s).startsWith("You deepen")) {
+                continue;
+            }
+            CultivationLogic.addProgress(c, s, CultivationLogic.testGain(c));
+        }
+        System.out.println("Stopped: step limit reached while climbing.");
+        failures++;
+        return false;
+    }
+
+    private static double optionPercent(String gradeId) {
+        for (EntryOption o : RealmLadder.byId("foundation").entryOptions()) {
+            if (o.id().equals(gradeId)) return o.statPercent();
+        }
+        return 0.0;
+    }
+
+    private static void foundationRun(String gradeId, int targetLevel, String token) {
+        System.out.println();
+        System.out.println("=== FOUNDATION: " + gradeId + " at Qi Refining level " + targetLevel + " ===");
+        QiComponent c = new QiComponent();
+        StatsComponent s = new StatsComponent();
+        if (!climbToQiRefining(c, s, targetLevel)) return;
+
+        row("ready", c, s);
+        Snap before = Snap.of(c, s);
+        double fullnessBefore = PowerRating.fullness(c);
+
+        String chosen = CultivationLogic.choose(c, gradeId);
+        check(chosen.startsWith("You set"), "choose failed: " + chosen);
+
+        if (!token.isEmpty()) {
+            String refused = CultivationLogic.breakthrough(c, s);
+            check(refused.contains("also needs"), "should be refused without " + token + " but got: " + refused);
+            c.addToken(token);
+        }
+
+        String msg = CultivationLogic.breakthrough(c, s);
+        check(msg.startsWith("Breakthrough!"), "breakthrough failed: " + msg);
+        if (!msg.startsWith("Breakthrough!")) return;
+
+        Snap after = Snap.of(c, s);
+        row(">> qi_refining -> foundation (" + gradeId + ")", c, s);
+
+        double expectedGain = (1.0 - fullnessBefore) + Math.log10(1.0 + optionPercent(gradeId));
+        double actualGain = after.exponent() - before.exponent();
+        check(Math.abs(actualGain - expectedGain) < 1e-6,
+                "exponent gain was " + String.format("%.4f", actualGain)
+                        + ", expected " + String.format("%.4f", expectedGain));
+        check(c.getGrade("foundation").equals(gradeId), "grade was not recorded");
+        if (!token.isEmpty()) check(!c.hasToken(token), "token was not consumed");
+        for (Stat st : Stat.values()) {
+            check(after.stats().get(st) >= before.stats().get(st) - 1e-9, st.displayName() + " dropped");
+        }
+    }
+
+    private static void foundationRefusals() {
+        System.out.println();
+        System.out.println("=== FOUNDATION: things that must be refused ===");
+        QiComponent c = new QiComponent();
+        StatsComponent s = new StatsComponent();
+        if (!climbToQiRefining(c, s, 9)) return;
+
+        String noChoice = CultivationLogic.breakthrough(c, s);
+        check(noChoice.startsWith("You must choose"), "should demand a choice first: " + noChoice);
+
+        CultivationLogic.choose(c, "heavenly");
+        c.addToken("heavenly_treasure");
+        String tooLow = CultivationLogic.breakthrough(c, s);
+        check(tooLow.contains("needs Qi Refining level 13"), "level 9 must not allow Heavenly: " + tooLow);
+        check(c.hasToken("heavenly_treasure"), "token must not be consumed by a refused attempt");
+        check(c.getRealmId().equals("qi_refining"), "must still be Qi Refining after a refusal");
+
+        String unknown = CultivationLogic.choose(c, "divine");
+        check(unknown.startsWith("Unknown choice"), "unknown option was accepted: " + unknown);
+        System.out.println("(refusal checks done)");
     }
 }

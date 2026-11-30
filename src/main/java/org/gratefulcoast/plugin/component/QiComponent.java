@@ -19,14 +19,23 @@ public class QiComponent implements Component<EntityStore> {
                             (c, v) -> c.qi = v, c -> c.qi).add()
                     .append(new KeyedCodec<>("Meridians", Codec.INTEGER),
                             (c, v) -> c.meridians = v, c -> c.meridians).add()
+                    .append(new KeyedCodec<>("ChosenOption", Codec.STRING, false),
+                            (c, v) -> c.chosenOption = v, c -> c.chosenOption).add()
+                    .append(new KeyedCodec<>("Grades", Codec.STRING, false),
+                            (c, v) -> c.grades = v, c -> c.grades).add()
+                    .append(new KeyedCodec<>("Tokens", Codec.STRING, false),
+                            (c, v) -> c.tokens = v, c -> c.tokens).add()
                     .build();
 
     private static ComponentType<EntityStore, QiComponent> type;
 
-    private String realmId = "";      // index into RealmLadder
+    private String realmId = "";        // empty means "the first realm"
     private int level = 1;
-    private long qi = 0;        // long, so the huge upper-realm numbers fit
+    private long qi = 0;
     private int meridians = 0;
+    private String chosenOption = "";   // how the player intends to enter the next realm
+    private String grades = "";         // "realmId:optionId;realmId:optionId"
+    private String tokens = "";         // placeholder requirements, "a,b,c"
 
     public static ComponentType<EntityStore, QiComponent> getComponentType() { return type; }
     public static void setComponentType(ComponentType<EntityStore, QiComponent> t) { type = t; }
@@ -39,6 +48,62 @@ public class QiComponent implements Component<EntityStore> {
     public void setQi(long qi) { this.qi = qi; }
     public int getMeridians() { return meridians; }
     public void setMeridians(int meridians) { this.meridians = meridians; }
+    public String getChosenOption() { return chosenOption; }
+    public void setChosenOption(String chosenOption) { this.chosenOption = chosenOption; }
+    public String getTokens() { return tokens; }
+
+    // ----- grades: which option the player took when entering each realm -----
+
+    public String getGrade(String realm) {
+        if (grades.isEmpty()) return "";
+        for (String part : grades.split(";")) {
+            int i = part.indexOf(':');
+            if (i > 0 && part.substring(0, i).equals(realm)) return part.substring(i + 1);
+        }
+        return "";
+    }
+
+    public void setGrade(String realm, String optionId) {
+        StringBuilder sb = new StringBuilder();
+        if (!grades.isEmpty()) {
+            for (String part : grades.split(";")) {
+                int i = part.indexOf(':');
+                if (i > 0 && part.substring(0, i).equals(realm)) continue;   // replace the old entry
+                if (sb.length() > 0) sb.append(';');
+                sb.append(part);
+            }
+        }
+        if (sb.length() > 0) sb.append(';');
+        sb.append(realm).append(':').append(optionId);
+        grades = sb.toString();
+    }
+
+    // ----- tokens: stand-ins for pills and treasures until items exist -----
+
+    public boolean hasToken(String id) {
+        if (id == null || id.isEmpty() || tokens.isEmpty()) return false;
+        for (String t : tokens.split(",")) {
+            if (t.equals(id)) return true;
+        }
+        return false;
+    }
+
+    public void addToken(String id) {
+        if (id == null || id.isEmpty() || hasToken(id)) return;
+        tokens = tokens.isEmpty() ? id : tokens + "," + id;
+    }
+
+    public boolean removeToken(String id) {
+        if (!hasToken(id)) return false;
+        StringBuilder sb = new StringBuilder();
+        for (String t : tokens.split(",")) {
+            if (t.equals(id)) continue;
+            if (sb.length() > 0) sb.append(',');
+            sb.append(t);
+        }
+        tokens = sb.toString();
+        return true;
+    }
 
     @Override
     public Component<EntityStore> clone() {
@@ -47,6 +112,9 @@ public class QiComponent implements Component<EntityStore> {
         copy.level = this.level;
         copy.qi = this.qi;
         copy.meridians = this.meridians;
+        copy.chosenOption = this.chosenOption;
+        copy.grades = this.grades;
+        copy.tokens = this.tokens;
         return copy;
     }
 }

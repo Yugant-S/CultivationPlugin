@@ -62,10 +62,7 @@ public final class RealmLadder {
         return "Late";
     }
 
-    public static String maxFoundationGrade(int level) {
-        if (level >= 13) return "Heavenly";
-        if (level >= 11) return "Earthly";
-        if (level >= 9)  return "Human";
-        return "none";
+    public static List<RealmDef> all() {
+        return realms;
     }
 }

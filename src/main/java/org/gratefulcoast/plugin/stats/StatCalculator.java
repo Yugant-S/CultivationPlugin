@@ -5,6 +5,8 @@ import org.gratefulcoast.plugin.component.StatsComponent;
 import org.gratefulcoast.plugin.cultivation.CultivationLogic;
 import org.gratefulcoast.plugin.power.PowerRating;
 import org.gratefulcoast.plugin.realm.RealmLadder;
+import org.gratefulcoast.plugin.realm.EntryOption;
+import org.gratefulcoast.plugin.realm.RealmDef;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -34,6 +36,18 @@ public final class StatCalculator {
         int surplus = Math.max(0, cult.getMeridians() - CultivationLogic.MERIDIAN_MIN);
         addMeridianMods(mods, "Meridians", required, true);
         addMeridianMods(mods, "Meridian surplus", surplus, false);
+
+        for (RealmDef r : RealmLadder.all()) {
+            String gradeId = cult.getGrade(r.id());
+            if (gradeId.isEmpty()) continue;
+            for (EntryOption o : r.entryOptions()) {
+                if (o.id().equals(gradeId) && o.statPercent() != 0) {
+                    for (Stat s : Stat.values()) {
+                        mods.add(new StatModifier(o.name(), s, 0.0, o.statPercent(), false));
+                    }
+                }
+            }
+        }
 
         return mods;
     }

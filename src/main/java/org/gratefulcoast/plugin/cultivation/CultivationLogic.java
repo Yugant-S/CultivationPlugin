@@ -8,6 +8,7 @@ import org.gratefulcoast.plugin.component.StatsComponent;
 import org.gratefulcoast.plugin.realm.RealmDef;
 import org.gratefulcoast.plugin.realm.RealmLadder;
 import org.gratefulcoast.plugin.stats.Stat;
+import org.gratefulcoast.plugin.realm.EntryOption;
 
 public final class CultivationLogic {
 
@@ -107,6 +108,57 @@ public final class CultivationLogic {
         return "You deepen your cultivation to level " + c.getLevel() + ". (+" + points + " stat points)";
     }
 
+    private static EntryOption findOption(RealmDef realm, String optionId) {
+        if (optionId == null) return null;
+        for (EntryOption o : realm.entryOptions()) {
+            if (o.id().equalsIgnoreCase(optionId)) return o;
+        }
+        return null;
+    }
+
+    public static String optionsText(QiComponent c, RealmDef next) {
+        StringBuilder sb = new StringBuilder("Ways to enter " + next.name() + ":");
+        for (EntryOption o : next.entryOptions()) {
+            sb.append("\n- ").append(o.id()).append(": ").append(o.name())
+                    .append(", needs level ").append(o.minPreviousLevel())
+                    .append(c.getLevel() >= o.minPreviousLevel() ? " (ok)" : " (not yet)");
+            if (!o.requiresToken().isEmpty()) {
+                sb.append(", needs ").append(o.requiresToken())
+                        .append(c.hasToken(o.requiresToken()) ? " (have)" : " (missing)");
+            }
+            if (o.statPercent() != 0) {
+                sb.append(", stats ").append(String.format("%+.0f%%", o.statPercent() * 100));
+            }
+        }
+        return sb.toString();
+    }
+
+    public static String choose(QiComponent c, String optionId) {
+        RealmDef realm = RealmLadder.byId(c.getRealmId());
+        RealmDef next = RealmLadder.next(realm);
+        if (next == null || next.entryOptions().isEmpty()) {
+            return "There is nothing to choose before your next breakthrough.";
+        }
+        EntryOption o = findOption(next, optionId);
+        if (o == null) {
+            return "Unknown choice.\n" + optionsText(c, next);
+        }
+        c.setChosenOption(o.id());
+        String warning = c.getLevel() < o.minPreviousLevel()
+                ? " You cannot attempt it yet: it needs " + realm.name() + " level " + o.minPreviousLevel() + "."
+                : "";
+        return "You set your mind on the " + o.name() + "." + warning
+                + " Use /cultivation breakthrough when you are ready.";
+    }
+
+    /** TEST ONLY: stands in for finding a pill or treasure. Remove once real items exist. */
+    public static String grantToken(QiComponent c, String id) {
+        String clean = id == null ? "" : id.trim().replaceAll("[:;,\\s]", "_");
+        if (clean.isEmpty()) return "Give a token name.";
+        c.addToken(clean);
+        return "Test token added: " + clean + ". You hold: " + c.getTokens();
+    }
+
     public static String breakthrough(QiComponent c, StatsComponent stats) {
         RealmDef realm = RealmLadder.byId(c.getRealmId());
 
@@ -127,11 +179,27 @@ public final class CultivationLogic {
 
         RealmDef next = RealmLadder.next(realm);
         if (next == null) {
-            String extra = realm.id().equals("qi_refining")
-                    ? " At level " + c.getLevel() + " you could attempt a "
-                    + RealmLadder.maxFoundationGrade(c.getLevel()) + " Foundation."
-                    : "";
-            return "The next realm is not implemented yet." + extra;
+            return "The next realm is not implemented yet.";
+        }
+
+        String gradeNote = "";
+        if (!next.entryOptions().isEmpty()) {
+            EntryOption opt = findOption(next, c.getChosenOption());
+            if (opt == null) {
+                return "You must choose how to enter " + next.name()
+                        + " first: /cultivation choose <option>\n" + optionsText(c, next);
+            }
+            if (c.getLevel() < opt.minPreviousLevel()) {
+                return "The " + opt.name() + " needs " + realm.name() + " level " + opt.minPreviousLevel()
+                        + " (you are at level " + c.getLevel() + ").";
+            }
+            if (!opt.requiresToken().isEmpty() && !c.hasToken(opt.requiresToken())) {
+                return "The " + opt.name() + " also needs: " + opt.requiresToken() + ".";
+            }
+            if (!opt.requiresToken().isEmpty()) c.removeToken(opt.requiresToken());
+            c.setGrade(next.id(), opt.id());
+            c.setChosenOption("");
+            gradeNote = " You achieve the " + opt.name() + ".";
         }
 
         c.setRealmId(next.id());
@@ -139,7 +207,8 @@ public final class CultivationLogic {
         c.setQi(0);
         int points = breakthroughPoints(RealmLadder.indexOf(next));
         stats.addUnspent(points);
-        return "Breakthrough! You enter " + next.name() + ". (+" + points + " stat points)";
+        return "Breakthrough! You enter " + next.name() + "." + gradeNote
+                + " (+" + points + " stat points)";
     }
 
     public static String status(QiComponent c) {
@@ -157,6 +226,16 @@ public final class CultivationLogic {
                     .append(fmt(RealmLadder.costToAdvance(realm, c.getLevel()))).append("\n");
             sb.append("Meridians kept: ").append(c.getMeridians());
         }
+
+        for (RealmDef r : RealmLadder.all()) {
+            String g = c.getGrade(r.id());
+            if (g.isEmpty()) continue;
+            for (EntryOption o : r.entryOptions()) {
+                if (o.id().equals(g)) sb.append("\n").append(r.name()).append(": ").append(o.name());
+            }
+        }
+        if (!c.getChosenOption().isEmpty()) sb.append("\nChosen path: ").append(c.getChosenOption());
+
         return sb.toString();
     }
 

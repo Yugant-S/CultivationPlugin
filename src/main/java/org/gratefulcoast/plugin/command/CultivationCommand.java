@@ -36,6 +36,8 @@ public class CultivationCommand extends AbstractCommand {
         this.addSubCommand(new Allocate());
         this.addSubCommand(new GrantPoints());
         this.addSubCommand(new Power());
+        this.addSubCommand(new Choose());
+        this.addSubCommand(new Token());
         this.setPermissionGroups(new String[]{"hytale:None"});
     }
 
@@ -142,6 +144,31 @@ public class CultivationCommand extends AbstractCommand {
             String statName = this.statArg.get(ctx);
             int amount = this.amountArg.get(ctx);
             return CultivationLogic.allocate(stats, statName, amount);
+        }
+    }
+
+    private static final class Choose extends PlayerSub {
+        private final RequiredArg<String> optionArg = this.withRequiredArg(
+                "option", "How to break through, e.g. human, earthly, heavenly", ArgTypes.STRING);
+
+        Choose() { super("choose", "Choose how to attempt your next breakthrough.", "ch"); }
+
+        @Override protected String run(CommandContext ctx, Store<EntityStore> store,
+                                       Ref<EntityStore> ref, QiComponent c) {
+            return CultivationLogic.choose(c, this.optionArg.get(ctx));
+        }
+    }
+
+    /** TEST ONLY: remove before real players use the server. */
+    private static final class Token extends PlayerSub {
+        private final RequiredArg<String> idArg = this.withRequiredArg(
+                "token", "Test requirement token to give yourself", ArgTypes.STRING);
+
+        Token() { super("token", "Give yourself a test token.", "tk"); }
+
+        @Override protected String run(CommandContext ctx, Store<EntityStore> store,
+                                       Ref<EntityStore> ref, QiComponent c) {
+            return CultivationLogic.grantToken(c, this.idArg.get(ctx));
         }
     }
 

@@ -3,6 +3,10 @@ package org.gratefulcoast.plugin.realm;
 import com.hypixel.hytale.codec.Codec;
 import com.hypixel.hytale.codec.KeyedCodec;
 import com.hypixel.hytale.codec.builder.BuilderCodec;
+import com.hypixel.hytale.codec.codecs.array.ArrayCodec;
+
+import java.util.ArrayList;
+import java.util.List;
 
 public class RealmEntry {
 
@@ -20,6 +24,9 @@ public class RealmEntry {
                             (e, v) -> e.baseCost = v, e -> e.baseCost).add()
                     .append(new KeyedCodec<>("MeridianBased", Codec.BOOLEAN, false),
                             (e, v) -> e.meridianBased = v, e -> e.meridianBased).add()
+                    .append(new KeyedCodec<>("EntryOptions",
+                                    ArrayCodec.ofBuilderCodec(EntryOptionEntry.CODEC, EntryOptionEntry[]::new), false),
+                            (e, v) -> e.entryOptions = v, e -> e.entryOptions).add()
                     .build();
 
     private String id = "unnamed";
@@ -28,25 +35,40 @@ public class RealmEntry {
     private int breakthroughLevel = 9;
     private long baseCost = 1000;
     private boolean meridianBased = false;
+    private EntryOptionEntry[] entryOptions = new EntryOptionEntry[0];
 
     public RealmEntry() {}
 
     public RealmEntry(String id, String name, int hardCap, int breakthroughLevel,
                       long baseCost, boolean meridianBased) {
+        this(id, name, hardCap, breakthroughLevel, baseCost, meridianBased, new EntryOptionEntry[0]);
+    }
+
+    public RealmEntry(String id, String name, int hardCap, int breakthroughLevel,
+                      long baseCost, boolean meridianBased, EntryOptionEntry[] entryOptions) {
         this.id = id;
         this.name = name;
         this.hardCap = hardCap;
         this.breakthroughLevel = breakthroughLevel;
         this.baseCost = baseCost;
         this.meridianBased = meridianBased;
+        this.entryOptions = entryOptions;
     }
 
     /** Turns file data into a safe, immutable realm, fixing nonsense values. */
     public RealmDef toDef() {
         int cap = Math.max(1, hardCap);
         int bt = Math.max(1, Math.min(breakthroughLevel, cap));
-        String safeId = (id == null || id.isBlank()) ? "unnamed" : id;
+        String safeId = EntryOptionEntry.clean(id, "unnamed");
         String safeName = (name == null || name.isBlank()) ? safeId : name;
-        return new RealmDef(safeId, safeName, cap, bt, Math.max(0L, baseCost), meridianBased);
+
+        List<EntryOption> options = new ArrayList<>();
+        if (entryOptions != null) {
+            for (EntryOptionEntry o : entryOptions) {
+                if (o != null) options.add(o.toOption());
+            }
+        }
+        return new RealmDef(safeId, safeName, cap, bt, Math.max(0L, baseCost),
+                meridianBased, List.copyOf(options));
     }
 }
