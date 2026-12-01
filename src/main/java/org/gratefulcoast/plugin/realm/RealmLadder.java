@@ -73,4 +73,28 @@ public final class RealmLadder {
         double cost = realm.senseBaseCost() * Math.pow(stepGrowth, pos) * Math.pow(groupMultiplier, group);
         return Math.max(1L, Math.round(cost));
     }
+
+    /** The highest tier this level has reached, or null. Tiers are sorted by level. */
+    public static LevelTier currentTier(RealmDef realm, int level) {
+        LevelTier best = null;
+        for (LevelTier t : realm.tiers()) {
+            if (level >= t.minLevel()) best = t;
+        }
+        return best;
+    }
+
+    public static LevelTier tierById(RealmDef realm, String id) {
+        for (LevelTier t : realm.tiers()) {
+            if (t.id().equals(id)) return t;
+        }
+        return null;
+    }
+
+    /** "Revolution 3" above the breakthrough level where the realm names them, else Early/Mid/Late. */
+    public static String levelLabel(RealmDef realm, int level) {
+        if (!realm.extraLevelName().isEmpty() && level > realm.breakthroughLevel()) {
+            return realm.extraLevelName() + " " + (level - realm.breakthroughLevel());
+        }
+        return stageLabel(level);
+    }
 }

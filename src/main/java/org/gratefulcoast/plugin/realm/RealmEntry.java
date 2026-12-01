@@ -29,6 +29,11 @@ public class RealmEntry {
                             (e, v) -> e.entryOptions = v, e -> e.entryOptions).add()
                     .append(new KeyedCodec<>("SenseBaseCost", Codec.LONG, false),
                             (e, v) -> e.senseBaseCost = v, e -> e.senseBaseCost).add()
+                    .append(new KeyedCodec<>("Tiers",
+                                    ArrayCodec.ofBuilderCodec(LevelTierEntry.CODEC, LevelTierEntry[]::new), false),
+                            (e, v) -> e.tiers = v, e -> e.tiers).add()
+                    .append(new KeyedCodec<>("ExtraLevelName", Codec.STRING, false),
+                            (e, v) -> e.extraLevelName = v, e -> e.extraLevelName).add()
                     .build();
 
     private String id = "unnamed";
@@ -39,6 +44,8 @@ public class RealmEntry {
     private boolean meridianBased = false;
     private EntryOptionEntry[] entryOptions = new EntryOptionEntry[0];
     private long senseBaseCost = 0;   // 0 means this realm does not use spiritual sense
+    private LevelTierEntry[] tiers = new LevelTierEntry[0];
+    private String extraLevelName = "";   // e.g. "Revolution": names the levels above the breakthrough level
 
     public RealmEntry() {}
 
@@ -62,6 +69,17 @@ public class RealmEntry {
         this.senseBaseCost = baseCost;
         return this;
     }
+
+    public RealmEntry withTiers(LevelTierEntry[] tiers) {
+        this.tiers = tiers;
+        return this;
+    }
+
+    public RealmEntry withExtraLevelName(String name) {
+        this.extraLevelName = name;
+        return this;
+    }
+
     /** Turns file data into a safe, immutable realm, fixing nonsense values. */
     public RealmDef toDef() {
         int cap = Math.max(1, hardCap);
@@ -75,7 +93,17 @@ public class RealmEntry {
                 if (o != null) options.add(o.toOption());
             }
         }
-        return new RealmDef(safeId, safeName, cap, bt, Math.max(0L, baseCost),
-                meridianBased, List.copyOf(options), Math.max(0L, senseBaseCost));
+
+        List<LevelTier> tierList = new ArrayList<>();
+        if (tiers != null) {
+            for (LevelTierEntry t : tiers) {
+                if (t != null) tierList.add(t.toTier());
+            }
+        }
+        tierList.sort(java.util.Comparator.comparingInt(LevelTier::minLevel));
+
+        return new RealmDef(safeId, safeName, cap, bt, Math.max(0L, baseCost), meridianBased,
+                List.copyOf(options), Math.max(0L, senseBaseCost), List.copyOf(tierList),
+                extraLevelName == null ? "" : extraLevelName);
     }
 }

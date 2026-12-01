@@ -8,6 +8,7 @@ import org.gratefulcoast.plugin.realm.RealmDef;
 import org.gratefulcoast.plugin.realm.RealmLadder;
 import org.gratefulcoast.plugin.stats.Stat;
 import org.gratefulcoast.plugin.stats.StatCalculator;
+import org.gratefulcoast.plugin.stats.StatModifier;
 import org.gratefulcoast.plugin.realm.EntryOption;
 
 import java.util.EnumMap;
@@ -34,6 +35,8 @@ public class Simulation {
         foundationRun("heavenly", 13, "heavenly_treasure");
         foundationRefusals();
         senseTests();
+        goldenCoreTests();
+        scaleTests();
 
         System.out.println();
         System.out.println(failures == 0 ? "ALL CHECKS PASSED" : failures + " CHECK(S) FAILED");
@@ -287,22 +290,19 @@ public class Simulation {
         check(spiritAfter > spiritBefore, "spiritual sense should raise Spirit");
         System.out.println(String.format("Spirit with sense 0 -> 1000: %.1f -> %.1f", spiritBefore, spiritAfter));
 
-        // F: at the peak, extra sense must raise combat power, never lower it
+        // F: at the peak, extra sense must not change combat power (sense is power-neutral)
         c = freshFoundation();
         s = new StatsComponent();
         c.setLevel(9);
         c.setQi(RealmLadder.costToAdvance(realm, 9));
         c.setSense(RealmLadder.senseCost(realm, 9));
         double peakStart = PowerRating.combatPower(s, c);
-        double last = peakStart;
         for (int i = 0; i < 20; i++) {
             CultivationLogic.testMeditate(c, s);
             double now = PowerRating.combatPower(s, c);
-            check(now >= last - 1e-9,
-                    "extra sense lowered combat power at the peak: " + last + " -> " + now);
-            last = now;
+            check(Math.abs(now - peakStart) <= 1e-9 * peakStart,
+                    "extra sense at the peak changed combat power: " + peakStart + " -> " + now);
         }
-        check(last > peakStart, "extra sense at the peak should raise combat power");
 
         // G: banking a lot of sense and then levelling up must never lower power
         c = freshFoundation();
@@ -316,6 +316,96 @@ public class Simulation {
             double now = PowerRating.combatPower(s, c);
             check(now >= before - 1e-9, "levelling with banked sense lowered power: " + before + " -> " + now);
             before = now;
+        }
+    }
+
+    private static void goldenCoreTests() {
+        System.out.println();
+        System.out.println("=== GOLDEN CORE ===");
+        RealmDef foundation = RealmLadder.byId("foundation");
+        RealmDef core = RealmLadder.byId("golden_core");
+        check(core.hardCap() == 18 && core.breakthroughLevel() == 9,
+                "Golden Core should be 9 levels plus 9 revolutions");
+        check(!core.tiers().isEmpty(), "Golden Core should define core tiers");
+        check(RealmLadder.levelLabel(core, 12).equals("Revolution 3"),
+                "level 12 should read Revolution 3, got " + RealmLadder.levelLabel(core, 12));
+
+        // A: Foundation -> Golden Core needs no choice and must not lower anything
+        QiComponent c = new QiComponent();
+        StatsComponent s = new StatsComponent();
+        c.setRealmId("foundation");
+        c.setLevel(9);
+        c.setQi(RealmLadder.costToAdvance(foundation, 9));
+        c.setSense(RealmLadder.senseCost(foundation, 9));
+        Snap before = Snap.of(c, s);
+        String msg = CultivationLogic.breakthrough(c, s);
+        check(msg.startsWith("Breakthrough!"), "Foundation -> Golden Core failed: " + msg);
+        if (!msg.startsWith("Breakthrough!")) return;
+        row(">> foundation -> golden_core", c, s);
+        checkBreakthrough("foundation -> golden_core", before, Snap.of(c, s));
+
+        // B: climb the nine revolutions
+        c = new QiComponent();
+        s = new StatsComponent();
+        c.setRealmId("golden_core");
+        c.setLevel(9);
+        c.setQi(RealmLadder.costToAdvance(core, 9));
+        c.setSense(RealmLadder.senseCost(core, 9));
+        check(RealmLadder.currentTier(core, 9) == null, "level 9 should have no core tier yet");
+        double previous = PowerRating.combatPower(s, c);
+        int steps = 0;
+        while (steps < 500) {
+            long needQi = RealmLadder.costToAdvance(core, c.getLevel());
+            if (c.getLevel() >= core.hardCap() && c.getQi() >= needQi
+                    && c.getSense() >= RealmLadder.senseCost(core, c.getLevel())) break;
+            int levelBefore = c.getLevel();
+            if (!CultivationLogic.deepen(c, s).startsWith("You deepen")) {
+                CultivationLogic.testMeditate(c, s);
+            }
+            steps++;
+            double power = PowerRating.combatPower(s, c);
+            check(power >= previous * (1.0 - 1e-9),
+                    "combat power dropped on the way up: " + fmtPower(previous) + " -> " + fmtPower(power)
+                            + " at level " + c.getLevel());
+            previous = power;
+            if (c.getLevel() != levelBefore) {
+                row("revolution " + (c.getLevel() - core.breakthroughLevel()), c, s);
+            }
+        }
+        check(steps < 500, "the revolution climb never finished");
+        check(c.getLevel() == 18, "should reach the ninth revolution, stopped at level " + c.getLevel());
+        check(Math.abs(PowerRating.statAdvantage(s, c) - 3.0) < 1e-6,
+                "the Legendary core should give x3.0, got " + PowerRating.statAdvantage(s, c));
+        System.out.println("golden core climb finished in " + steps + " steps");
+
+        // C: the tier is remembered when the realm is left
+        c = new QiComponent();
+        c.setRealmId("golden_core");
+        c.setLevel(14);
+        CultivationLogic.recordTier(c, core);
+        check(c.getGrade("golden_core#tier").equals("mid_core"),
+                "tier was not recorded: " + c.getGrade("golden_core#tier"));
+        c.setRealmId("foundation");   // pretend the realm was left: the saved tier must keep applying
+        boolean applied = false;
+        for (StatModifier m : StatCalculator.collectModifiers(c)) {
+            if (m.source().equals("Mid-Grade Core")) applied = true;
+        }
+        check(applied, "a recorded core tier should keep applying after leaving the realm");
+    }
+
+    private static void scaleTests() {
+        System.out.println();
+        System.out.println("=== REALM SCALING ===");
+        for (RealmDef r : RealmLadder.all()) {
+            QiComponent c = new QiComponent();
+            c.setRealmId(r.id());
+            c.setLevel(1);
+            StatsComponent s = new StatsComponent();
+            double expected = StatCalculator.BASE_STAT
+                    * Math.pow(StatCalculator.REALM_STAT_FACTOR, RealmLadder.indexOf(r));
+            double actual = StatCalculator.compute(s, c).get(Stat.VITALITY);
+            check(Math.abs(actual - expected) < 1e-9,
+                    r.id() + ": a plain character's Vitality should be " + expected + " but is " + actual);
         }
     }
 }

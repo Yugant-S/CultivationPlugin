@@ -33,7 +33,7 @@ public final class PowerRating {
 
     /** Your total stats divided by what a normal character at your position has. */
     public static double statAdvantage(StatsComponent stats, QiComponent c) {
-        double total = StatCalculator.total(StatCalculator.compute(stats, c));
+        double total = StatCalculator.total(StatCalculator.computeForPower(stats, c));
         double baseline = StatCalculator.total(StatCalculator.computeBaseline(c));
         if (baseline <= 0 || total <= 0) return 1.0;
         return total / baseline;

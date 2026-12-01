@@ -37,7 +37,16 @@ public class RealmLadderConfig {
                                 new EntryOptionEntry("human",    "Human Foundation",    9,  "",                     0.0f),
                                 new EntryOptionEntry("earthly",  "Earthly Foundation",  11, "foundation_pill_high", 0.5f),
                                 new EntryOptionEntry("heavenly", "Heavenly Foundation", 13, "heavenly_treasure",    1.5f)
-                        }).withSense(100)
+                        }).withSense(100),
+                new RealmEntry("golden_core", "Golden Core", 18, 9, 200000, false)
+                        .withSense(1000)
+                        .withExtraLevelName("Revolution")
+                        .withTiers(new LevelTierEntry[]{
+                        new LevelTierEntry("low_core",       "Low-Grade Core",  10, 0.2f),
+                        new LevelTierEntry("mid_core",       "Mid-Grade Core",  13, 0.5f),
+                        new LevelTierEntry("high_core",      "High-Grade Core", 16, 1.0f),
+                        new LevelTierEntry("legendary_core", "Legendary Core",  18, 2.0f)
+                })
         };
     }
 }

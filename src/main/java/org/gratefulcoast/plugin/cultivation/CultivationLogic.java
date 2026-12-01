@@ -5,6 +5,7 @@ import com.hypixel.hytale.component.Store;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import org.gratefulcoast.plugin.component.QiComponent;
 import org.gratefulcoast.plugin.component.StatsComponent;
+import org.gratefulcoast.plugin.realm.LevelTier;
 import org.gratefulcoast.plugin.realm.RealmDef;
 import org.gratefulcoast.plugin.realm.RealmLadder;
 import org.gratefulcoast.plugin.stats.Stat;
@@ -225,6 +226,9 @@ public final class CultivationLogic {
             gradeNote = " You achieve the " + opt.name() + ".";
         }
 
+        LevelTier sealed = recordTier(c, realm);
+        if (sealed != null) gradeNote += " Your " + sealed.name() + " is sealed.";
+
         c.setRealmId(next.id());
         c.setLevel(1);
         c.setQi(0);
@@ -238,7 +242,7 @@ public final class CultivationLogic {
         RealmDef realm = RealmLadder.byId(c.getRealmId());
         StringBuilder sb = new StringBuilder();
         sb.append("Realm: ").append(realm.name()).append(" - ")
-                .append(RealmLadder.stageLabel(c.getLevel()))
+                .append(RealmLadder.levelLabel(realm, c.getLevel()))
                 .append(" (level ").append(c.getLevel()).append("/").append(realm.hardCap()).append(")\n");
         if (realm.meridianBased()) {
             sb.append("Meridians: ").append(c.getMeridians()).append("/").append(MERIDIAN_MAX)
@@ -264,6 +268,14 @@ public final class CultivationLogic {
             }
         }
         if (!c.getChosenOption().isEmpty()) sb.append("\nChosen path: ").append(c.getChosenOption());
+
+        LevelTier liveTier = RealmLadder.currentTier(realm, c.getLevel());
+        if (liveTier != null) sb.append("\nCore grade: ").append(liveTier.name());
+        for (RealmDef r : RealmLadder.all()) {
+            if (r.id().equals(realm.id())) continue;
+            LevelTier kept = RealmLadder.tierById(r, c.getGrade(r.id() + "#tier"));
+            if (kept != null) sb.append("\n").append(r.name()).append(": ").append(kept.name());
+        }
 
         return sb.toString();
     }
@@ -300,5 +312,12 @@ public final class CultivationLogic {
 
     private static boolean senseOk(QiComponent c, RealmDef realm) {
         return !usesSense(realm) || c.getSense() >= RealmLadder.senseCost(realm, c.getLevel());
+    }
+
+    /** Remembers the core tier reached, so it keeps applying after the realm is left. */
+    public static LevelTier recordTier(QiComponent c, RealmDef realm) {
+        LevelTier tier = RealmLadder.currentTier(realm, c.getLevel());
+        if (tier != null) c.setGrade(realm.id() + "#tier", tier.id());
+        return tier;
     }
 }
