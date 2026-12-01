@@ -19,6 +19,7 @@ public final class StatCalculator {
     public static final double BASE_STAT = 10.0;
     public static final double REALM_STAT_FACTOR = 2.0;  // stats multiply by this per realm
     public static final double PROGRESS_SHARE = 0.7;     // share of that growth earned inside the realm
+    public static final double SENSE_SPIRIT_RATE = 0.02;   // Spirit per point of spiritual sense
 
     public static double realmScale(QiComponent cult) {
         int index = RealmLadder.indexOf(RealmLadder.byId(cult.getRealmId()));
@@ -32,10 +33,26 @@ public final class StatCalculator {
     public static List<StatModifier> collectModifiers(QiComponent cult) {
         List<StatModifier> mods = new ArrayList<>();
 
-        int required = Math.min(cult.getMeridians(), CultivationLogic.MERIDIAN_MIN);
-        int surplus = Math.max(0, cult.getMeridians() - CultivationLogic.MERIDIAN_MIN);
-        addMeridianMods(mods, "Meridians", required, true);
-        addMeridianMods(mods, "Meridian surplus", surplus, false);
+        long required = Math.min(cult.getMeridians(), CultivationLogic.MERIDIAN_MIN);
+        long surplus = Math.max(0, cult.getMeridians() - CultivationLogic.MERIDIAN_MIN);
+        addMeridianMods(mods, "Meridians", (int) required, true);
+        addMeridianMods(mods, "Meridian surplus", (int) surplus, false);
+
+        if (cult.getSense() > 0) {
+            RealmDef senseRealm = RealmLadder.byId(cult.getRealmId());
+            required = CultivationLogic.usesSense(senseRealm)
+                    ? RealmLadder.senseCost(senseRealm, cult.getLevel()) : 0L;
+            long expected = Math.min(cult.getSense(), required);
+            surplus = cult.getSense() - expected;
+            if (expected > 0) {
+                mods.add(new StatModifier("Spiritual sense", Stat.SPIRIT,
+                        expected * SENSE_SPIRIT_RATE, 0.0, true));
+            }
+            if (surplus > 0) {
+                mods.add(new StatModifier("Sense surplus", Stat.SPIRIT,
+                        surplus * SENSE_SPIRIT_RATE, 0.0, false));
+            }
+        }
 
         for (RealmDef r : RealmLadder.all()) {
             String gradeId = cult.getGrade(r.id());

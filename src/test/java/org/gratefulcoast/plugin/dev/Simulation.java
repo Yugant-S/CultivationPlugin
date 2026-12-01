@@ -33,6 +33,7 @@ public class Simulation {
         foundationRun("earthly", 11, "foundation_pill_high");
         foundationRun("heavenly", 13, "heavenly_treasure");
         foundationRefusals();
+        senseTests();
 
         System.out.println();
         System.out.println(failures == 0 ? "ALL CHECKS PASSED" : failures + " CHECK(S) FAILED");
@@ -73,7 +74,7 @@ public class Simulation {
             }
 
             double powerBefore = PowerRating.combatPower(s, c);
-            CultivationLogic.addProgress(c, s, CultivationLogic.testGain(c));
+            CultivationLogic.testMeditate(c, s);
             if (spendInMight) spend(s);
             row("meditate", c, s);
             double powerAfter = PowerRating.combatPower(s, c);
@@ -137,7 +138,7 @@ public class Simulation {
                     && CultivationLogic.deepen(c, s).startsWith("You deepen")) {
                 continue;
             }
-            CultivationLogic.addProgress(c, s, CultivationLogic.testGain(c));
+            CultivationLogic.testMeditate(c, s);
         }
         System.out.println("Stopped: step limit reached while climbing.");
         failures++;
@@ -210,5 +211,111 @@ public class Simulation {
         String unknown = CultivationLogic.choose(c, "divine");
         check(unknown.startsWith("Unknown choice"), "unknown option was accepted: " + unknown);
         System.out.println("(refusal checks done)");
+    }
+
+    private static QiComponent freshFoundation() {
+        QiComponent c = new QiComponent();
+        c.setRealmId("foundation");
+        c.setLevel(1);
+        return c;
+    }
+
+    private static void senseTests() {
+        System.out.println();
+        System.out.println("=== SPIRITUAL SENSE ===");
+        RealmDef realm = RealmLadder.byId("foundation");
+        check(CultivationLogic.usesSense(realm), "Foundation should use spiritual sense");
+
+        // A: a full qi bar is not enough without sense
+        QiComponent c = freshFoundation();
+        StatsComponent s = new StatsComponent();
+        long qiLevel1 = RealmLadder.costToAdvance(realm, 1);
+        CultivationLogic.addProgress(c, s, qiLevel1, 0);
+        check(c.getLevel() == 1, "level rose without enough spiritual sense");
+        check(c.getQi() == qiLevel1, "the bar should stay full while waiting for sense");
+        row("full bar, no sense", c, s);
+
+        // B: reaching the threshold lets the level rise, and sense is kept, not spent
+        CultivationLogic.addProgress(c, s, 0, RealmLadder.senseCost(realm, 1));
+        check(c.getLevel() == 2, "level did not rise once sense was enough");
+        check(c.getSense() == RealmLadder.senseCost(realm, 1), "sense should not be consumed");
+        check(s.getUnspent() == CultivationLogic.pointsPerLevel(RealmLadder.indexOf(realm)),
+                "wrong stat points for the level gained: " + s.getUnspent());
+        row("sense reached", c, s);
+
+        // C: a full climb with test meditation
+        c = freshFoundation();
+        s = new StatsComponent();
+        int waits = 0;
+        int steps = 0;
+        double previousPower = PowerRating.combatPower(s, c);
+        while (steps < 200) {
+            long needQi = RealmLadder.costToAdvance(realm, c.getLevel());
+            if (c.getLevel() >= realm.hardCap() && c.getQi() >= needQi
+                    && c.getSense() >= RealmLadder.senseCost(realm, c.getLevel())) break;
+            int levelBefore = c.getLevel();
+            CultivationLogic.testMeditate(c, s);
+            steps++;
+            if (c.getLevel() == levelBefore && levelBefore < realm.breakthroughLevel()
+                    && c.getQi() >= RealmLadder.costToAdvance(realm, levelBefore)) waits++;
+            double power = PowerRating.combatPower(s, c);
+            check(power >= previousPower - 1e-9, "combat power dropped during the sense climb");
+            previousPower = power;
+            row("meditate", c, s);
+        }
+        check(steps < 200, "the climb never finished");
+        check(waits > 0, "sense never held the player back, so the gate was not exercised");
+        System.out.println("climb finished in " + steps + " meditations; held back by sense " + waits + " times");
+
+        // D: the last level needs sense to break through
+        c = freshFoundation();
+        s = new StatsComponent();
+        c.setLevel(9);
+        c.setQi(RealmLadder.costToAdvance(realm, 9));
+        String refused = CultivationLogic.breakthrough(c, s);
+        check(refused.contains("spiritual sense"), "breakthrough should need spiritual sense: " + refused);
+        c.setSense(RealmLadder.senseCost(realm, 9));
+        String allowed = CultivationLogic.breakthrough(c, s);
+        check(!allowed.contains("spiritual sense"), "enough sense should pass the sense check: " + allowed);
+
+        // E: sense raises Spirit
+        c = freshFoundation();
+        s = new StatsComponent();
+        double spiritBefore = StatCalculator.compute(s, c).get(Stat.SPIRIT);
+        c.setSense(1000);
+        double spiritAfter = StatCalculator.compute(s, c).get(Stat.SPIRIT);
+        check(spiritAfter > spiritBefore, "spiritual sense should raise Spirit");
+        System.out.println(String.format("Spirit with sense 0 -> 1000: %.1f -> %.1f", spiritBefore, spiritAfter));
+
+        // F: at the peak, extra sense must raise combat power, never lower it
+        c = freshFoundation();
+        s = new StatsComponent();
+        c.setLevel(9);
+        c.setQi(RealmLadder.costToAdvance(realm, 9));
+        c.setSense(RealmLadder.senseCost(realm, 9));
+        double peakStart = PowerRating.combatPower(s, c);
+        double last = peakStart;
+        for (int i = 0; i < 20; i++) {
+            CultivationLogic.testMeditate(c, s);
+            double now = PowerRating.combatPower(s, c);
+            check(now >= last - 1e-9,
+                    "extra sense lowered combat power at the peak: " + last + " -> " + now);
+            last = now;
+        }
+        check(last > peakStart, "extra sense at the peak should raise combat power");
+
+        // G: banking a lot of sense and then levelling up must never lower power
+        c = freshFoundation();
+        s = new StatsComponent();
+        c.setSense(5000);
+        double before = PowerRating.combatPower(s, c);
+        for (int i = 0; i < 100; i++) {
+            long needQi = RealmLadder.costToAdvance(realm, c.getLevel());
+            if (c.getLevel() >= realm.hardCap() && c.getQi() >= needQi) break;
+            CultivationLogic.addProgress(c, s, needQi, 0);
+            double now = PowerRating.combatPower(s, c);
+            check(now >= before - 1e-9, "levelling with banked sense lowered power: " + before + " -> " + now);
+            before = now;
+        }
     }
 }

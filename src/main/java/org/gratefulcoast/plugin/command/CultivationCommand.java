@@ -84,7 +84,7 @@ public class CultivationCommand extends AbstractCommand {
                                        Ref<EntityStore> ref, QiComponent c) {
             StatsComponent stats = CultivationLogic.getOrCreateStats(store, ref);
             int before = stats.getUnspent();
-            CultivationLogic.addProgress(c, stats, CultivationLogic.testGain(c));
+            CultivationLogic.testMeditate(c, stats);
             int gained = stats.getUnspent() - before;
             return CultivationLogic.status(c) + (gained > 0 ? "\n(+" + gained + " stat points)" : "");
         }

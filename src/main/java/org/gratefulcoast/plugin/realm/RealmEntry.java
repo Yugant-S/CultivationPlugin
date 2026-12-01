@@ -27,6 +27,8 @@ public class RealmEntry {
                     .append(new KeyedCodec<>("EntryOptions",
                                     ArrayCodec.ofBuilderCodec(EntryOptionEntry.CODEC, EntryOptionEntry[]::new), false),
                             (e, v) -> e.entryOptions = v, e -> e.entryOptions).add()
+                    .append(new KeyedCodec<>("SenseBaseCost", Codec.LONG, false),
+                            (e, v) -> e.senseBaseCost = v, e -> e.senseBaseCost).add()
                     .build();
 
     private String id = "unnamed";
@@ -36,6 +38,7 @@ public class RealmEntry {
     private long baseCost = 1000;
     private boolean meridianBased = false;
     private EntryOptionEntry[] entryOptions = new EntryOptionEntry[0];
+    private long senseBaseCost = 0;   // 0 means this realm does not use spiritual sense
 
     public RealmEntry() {}
 
@@ -55,6 +58,10 @@ public class RealmEntry {
         this.entryOptions = entryOptions;
     }
 
+    public RealmEntry withSense(long baseCost) {
+        this.senseBaseCost = baseCost;
+        return this;
+    }
     /** Turns file data into a safe, immutable realm, fixing nonsense values. */
     public RealmDef toDef() {
         int cap = Math.max(1, hardCap);
@@ -69,6 +76,6 @@ public class RealmEntry {
             }
         }
         return new RealmDef(safeId, safeName, cap, bt, Math.max(0L, baseCost),
-                meridianBased, List.copyOf(options));
+                meridianBased, List.copyOf(options), Math.max(0L, senseBaseCost));
     }
 }

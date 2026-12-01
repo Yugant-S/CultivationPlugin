@@ -25,6 +25,8 @@ public class QiComponent implements Component<EntityStore> {
                             (c, v) -> c.grades = v, c -> c.grades).add()
                     .append(new KeyedCodec<>("Tokens", Codec.STRING, false),
                             (c, v) -> c.tokens = v, c -> c.tokens).add()
+                    .append(new KeyedCodec<>("Sense", Codec.LONG, false),
+                            (c, v) -> c.sense = v, c -> c.sense).add()
                     .build();
 
     private static ComponentType<EntityStore, QiComponent> type;
@@ -36,6 +38,7 @@ public class QiComponent implements Component<EntityStore> {
     private String chosenOption = "";   // how the player intends to enter the next realm
     private String grades = "";         // "realmId:optionId;realmId:optionId"
     private String tokens = "";         // placeholder requirements, "a,b,c"
+    private long sense = 0;
 
     public static ComponentType<EntityStore, QiComponent> getComponentType() { return type; }
     public static void setComponentType(ComponentType<EntityStore, QiComponent> t) { type = t; }
@@ -51,6 +54,8 @@ public class QiComponent implements Component<EntityStore> {
     public String getChosenOption() { return chosenOption; }
     public void setChosenOption(String chosenOption) { this.chosenOption = chosenOption; }
     public String getTokens() { return tokens; }
+    public long getSense() { return sense; }
+    public void setSense(long sense) { this.sense = sense; }
 
     // ----- grades: which option the player took when entering each realm -----
 
@@ -115,6 +120,8 @@ public class QiComponent implements Component<EntityStore> {
         copy.chosenOption = this.chosenOption;
         copy.grades = this.grades;
         copy.tokens = this.tokens;
+        copy.sense = this.sense;
+
         return copy;
     }
 }

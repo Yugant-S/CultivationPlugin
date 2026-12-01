@@ -65,4 +65,12 @@ public final class RealmLadder {
     public static List<RealmDef> all() {
         return realms;
     }
+
+    /** Spiritual sense needed to complete this level. Same growth curve as qi. */
+    public static long senseCost(RealmDef realm, int level) {
+        int group = (level - 1) / 3;
+        int pos = (level - 1) % 3;
+        double cost = realm.senseBaseCost() * Math.pow(stepGrowth, pos) * Math.pow(groupMultiplier, group);
+        return Math.max(1L, Math.round(cost));
+    }
 }

@@ -24,6 +24,10 @@ public final class PowerRating {
         }
         long cost = RealmLadder.costToAdvance(realm, c.getLevel());
         double bar = cost > 0 ? Math.min(1.0, c.getQi() / (double) cost) : 0.0;
+        if (realm.senseBaseCost() > 0) {
+            double senseBar = Math.min(1.0, c.getSense() / (double) RealmLadder.senseCost(realm, c.getLevel()));
+            bar = Math.min(bar, senseBar);
+        }
         return clamp01(((c.getLevel() - 1) + bar) / realm.hardCap());
     }
 

@@ -50,13 +50,16 @@ public final class CultivationLogic {
     // ----- progress -----
 
     /** Adds qi, handles automatic level-ups, and grants stat points for levels gained. */
-    public static void addProgress(QiComponent c, StatsComponent stats, long amount) {
+    public static void addProgress(QiComponent c, StatsComponent stats, long qiAmount, long senseAmount) {
+        RealmDef realm = RealmLadder.byId(c.getRealmId());
+        if (usesSense(realm) && senseAmount > 0) {
+            c.setSense(c.getSense() + senseAmount);
+        }
         int oldLevel = c.getLevel();
-        applyProgress(c, amount);
+        applyProgress(c, qiAmount);
         int gained = c.getLevel() - oldLevel;
         if (gained > 0) {
-            int realmIndex = RealmLadder.indexOf(RealmLadder.byId(c.getRealmId()));
-            stats.addUnspent(gained * pointsPerLevel(realmIndex));
+            stats.addUnspent(gained * pointsPerLevel(RealmLadder.indexOf(realm)));
         }
     }
 
@@ -75,12 +78,24 @@ public final class CultivationLogic {
         }
 
         while (c.getLevel() < realm.breakthroughLevel()
-                && c.getQi() >= RealmLadder.costToAdvance(realm, c.getLevel())) {
+                && c.getQi() >= RealmLadder.costToAdvance(realm, c.getLevel())
+                && senseOk(c, realm)) {
             c.setQi(c.getQi() - RealmLadder.costToAdvance(realm, c.getLevel()));
             c.setLevel(c.getLevel() + 1);
         }
         long cap = RealmLadder.costToAdvance(realm, c.getLevel());
         if (c.getQi() > cap) c.setQi(cap);
+    }
+
+    public static long testSenseGain(QiComponent c) {
+        RealmDef realm = RealmLadder.byId(c.getRealmId());
+        if (!usesSense(realm)) return 0;
+        return Math.max(1L, RealmLadder.senseCost(realm, c.getLevel()) / 4);
+    }
+
+    /** TEST ONLY: one test meditation. Real meditation will supply real amounts. */
+    public static void testMeditate(QiComponent c, StatsComponent stats) {
+        addProgress(c, stats, testGain(c), testSenseGain(c));
     }
 
     public static long testGain(QiComponent c) {
@@ -100,6 +115,10 @@ public final class CultivationLogic {
         long need = RealmLadder.costToAdvance(realm, c.getLevel());
         if (c.getQi() < need) {
             return "Your qi is not full yet (" + fmt(c.getQi()) + " / " + fmt(need) + ").";
+        }
+        if (!senseOk(c, realm)) {
+            return "Your spiritual sense is not strong enough yet (" + fmt(c.getSense()) + " / "
+                    + fmt(RealmLadder.senseCost(realm, c.getLevel())) + ").";
         }
         c.setQi(0);
         c.setLevel(c.getLevel() + 1);
@@ -175,6 +194,10 @@ public final class CultivationLogic {
             if (c.getQi() < need) {
                 return "Your qi is not full yet (" + fmt(c.getQi()) + " / " + fmt(need) + ").";
             }
+            if (!senseOk(c, realm)) {
+                return "Your spiritual sense is not strong enough yet (" + fmt(c.getSense()) + " / "
+                        + fmt(RealmLadder.senseCost(realm, c.getLevel())) + ").";
+            }
         }
 
         RealmDef next = RealmLadder.next(realm);
@@ -227,6 +250,12 @@ public final class CultivationLogic {
             sb.append("Meridians kept: ").append(c.getMeridians());
         }
 
+        if (usesSense(realm)) {
+            sb.append("\nSpiritual sense: ").append(fmt(c.getSense())).append(" / ")
+                    .append(fmt(RealmLadder.senseCost(realm, c.getLevel())));
+        } else if (c.getSense() > 0) {
+            sb.append("\nSpiritual sense: ").append(fmt(c.getSense()));
+        }
         for (RealmDef r : RealmLadder.all()) {
             String g = c.getGrade(r.id());
             if (g.isEmpty()) continue;
@@ -264,4 +293,12 @@ public final class CultivationLogic {
     }
 
     private static String fmt(long n) { return String.format("%,d", n); }
+
+    public static boolean usesSense(RealmDef realm) {
+        return realm.senseBaseCost() > 0;
+    }
+
+    private static boolean senseOk(QiComponent c, RealmDef realm) {
+        return !usesSense(realm) || c.getSense() >= RealmLadder.senseCost(realm, c.getLevel());
+    }
 }
