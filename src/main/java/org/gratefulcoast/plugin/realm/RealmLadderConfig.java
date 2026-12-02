@@ -46,7 +46,10 @@ public class RealmLadderConfig {
                         new LevelTierEntry("mid_core",       "Mid-Grade Core",  13, 0.5f),
                         new LevelTierEntry("high_core",      "High-Grade Core", 16, 1.0f),
                         new LevelTierEntry("legendary_core", "Legendary Core",  18, 2.0f)
-                })
+                }),
+                new RealmEntry("nascent_soul", "Nascent Soul", 9, 9, 2000000, false)
+                        .withSense(10000)
+                        .withEntryComprehension(0.1f)
         };
     }
 }

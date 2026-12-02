@@ -10,6 +10,9 @@ import org.gratefulcoast.plugin.realm.RealmDef;
 import org.gratefulcoast.plugin.realm.RealmLadder;
 import org.gratefulcoast.plugin.stats.Stat;
 import org.gratefulcoast.plugin.realm.EntryOption;
+import org.gratefulcoast.plugin.dao.Dao;
+import org.gratefulcoast.plugin.dao.DaoStates;
+
 
 public final class CultivationLogic {
 
@@ -206,6 +209,12 @@ public final class CultivationLogic {
             return "The next realm is not implemented yet.";
         }
 
+        if (next.entryComprehension() > 0 && bestDaoUnits(c) < next.entryComprehension()) {
+            return "Entering " + next.name() + " needs at least "
+                    + DaoStates.percent(next.entryComprehension()) + " comprehension of one Dao (your best is "
+                    + DaoStates.percent(bestDaoUnits(c)) + ").";
+        }
+
         String gradeNote = "";
         if (!next.entryOptions().isEmpty()) {
             EntryOption opt = findOption(next, c.getChosenOption());
@@ -277,6 +286,14 @@ public final class CultivationLogic {
             if (kept != null) sb.append("\n").append(r.name()).append(": ").append(kept.name());
         }
 
+        for (Dao d : Dao.values()) {
+            long units = c.getDao(d);
+            if (units > 0) {
+                sb.append("\n").append(d.displayName()).append(" Dao: ")
+                        .append(DaoStates.percent(units)).append(" - ").append(DaoStates.stateName(units));
+            }
+        }
+
         return sb.toString();
     }
 
@@ -319,5 +336,28 @@ public final class CultivationLogic {
         LevelTier tier = RealmLadder.currentTier(realm, c.getLevel());
         if (tier != null) c.setGrade(realm.id() + "#tier", tier.id());
         return tier;
+    }
+
+    public static long bestDaoUnits(QiComponent c) {
+        long best = 0L;
+        for (Dao d : Dao.values()) best = Math.max(best, c.getDao(d));
+        return best;
+    }
+
+    /** TEST ONLY: stands in for real comprehension. The amount is in hundredths of a percent. */
+    public static String comprehend(QiComponent c, String daoName, int hundredths) {
+        Dao dao = Dao.fromName(daoName);
+        if (dao == null) return "Unknown Dao. Choose from: fire, water, wood, metal, earth.";
+        if (hundredths <= 0 || hundredths > 10_000) {
+            return "Amount must be between 1 and 10000 (hundredths of a percent, so 10 means 0.10%).";
+        }
+        long before = c.getDao(dao);
+        long after = Math.min(DaoStates.FULL, before + hundredths * 100L);
+        c.setDao(dao, after);
+        String text = "Your " + dao.displayName() + " Dao comprehension: " + DaoStates.percent(after)
+                + " (" + DaoStates.stateName(after) + ")";
+        String milestone = DaoStates.milestoneCrossed(before, after);
+        if (!milestone.isEmpty()) text += "\nMilestone reached: " + milestone + "!";
+        return text;
     }
 }

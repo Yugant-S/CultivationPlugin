@@ -10,6 +10,8 @@ import org.gratefulcoast.plugin.stats.Stat;
 import org.gratefulcoast.plugin.stats.StatCalculator;
 import org.gratefulcoast.plugin.stats.StatModifier;
 import org.gratefulcoast.plugin.realm.EntryOption;
+import org.gratefulcoast.plugin.dao.Dao;
+import org.gratefulcoast.plugin.dao.DaoStates;
 
 import java.util.EnumMap;
 import java.util.Map;
@@ -37,6 +39,7 @@ public class Simulation {
         senseTests();
         goldenCoreTests();
         scaleTests();
+        daoTests();
 
         System.out.println();
         System.out.println(failures == 0 ? "ALL CHECKS PASSED" : failures + " CHECK(S) FAILED");
@@ -407,5 +410,104 @@ public class Simulation {
             check(Math.abs(actual - expected) < 1e-9,
                     r.id() + ": a plain character's Vitality should be " + expected + " but is " + actual);
         }
+    }
+
+    private static void daoTests() {
+        System.out.println();
+        System.out.println("=== DAO COMPREHENSION ===");
+
+        // A: state names and milestones exactly at their boundaries
+        long[] units = {0, 99, 100, 999, 1_000, 9_999, 10_000, 99_999, 100_000, 999_999, 1_000_000};
+        String[] names = {"Unawakened", "Unawakened", "Dao Resonance", "Dao Resonance",
+                "Nascent Soul Attunement", "Nascent Soul Attunement", "Law Embryonic Form",
+                "Law Embryonic Form", "Law Refinement", "Law Refinement", "Dao Completion"};
+        for (int i = 0; i < units.length; i++) {
+            check(DaoStates.stateName(units[i]).equals(names[i]),
+                    units[i] + " units should be " + names[i] + " but is " + DaoStates.stateName(units[i]));
+        }
+        check(DaoStates.milestoneCrossed(999, 1_000).equals("First Insight"), "0.1% should be First Insight");
+        check(DaoStates.milestoneCrossed(9_999, 10_000).equals("Law Awakening"), "1% should be Law Awakening");
+        check(DaoStates.milestoneCrossed(99_999, 100_000).equals("Law Manifestation"), "10% should be Law Manifestation");
+        check(DaoStates.milestoneCrossed(999_999, 1_000_000).equals("Dao Completion"), "100% should be Dao Completion");
+        check(DaoStates.milestoneCrossed(50, 60).isEmpty(), "no milestone expected between 0.005% and 0.006%");
+        check(DaoStates.percent(1_000).equals("0.1000%"), "formatting was " + DaoStates.percent(1_000));
+
+        // B: the gate into Nascent Soul
+        RealmDef core = RealmLadder.byId("golden_core");
+        RealmDef nascent = RealmLadder.byId("nascent_soul");
+        check(nascent.entryComprehension() == 1_000,
+                "Nascent Soul should need 0.1% (1,000 units), got " + nascent.entryComprehension());
+
+        QiComponent c = new QiComponent();
+        StatsComponent s = new StatsComponent();
+        c.setRealmId("golden_core");
+        c.setLevel(9);
+        c.setQi(RealmLadder.costToAdvance(core, 9));
+        c.setSense(RealmLadder.senseCost(core, 9));
+
+        String none = CultivationLogic.breakthrough(c, s);
+        check(none.contains("comprehension"), "no comprehension should block the breakthrough: " + none);
+
+        CultivationLogic.comprehend(c, "fire", 9);                       // 0.09%
+        String almost = CultivationLogic.breakthrough(c, s);
+        check(almost.contains("comprehension"), "0.09% should still block the breakthrough: " + almost);
+        check(c.getRealmId().equals("golden_core"), "a refused breakthrough must not move the player");
+
+        String insight = CultivationLogic.comprehend(c, "fire", 1);      // now exactly 0.10%
+        check(insight.contains("First Insight"), "reaching 0.10% should announce First Insight: " + insight);
+
+        Snap before = Snap.of(c, s);
+        String done = CultivationLogic.breakthrough(c, s);
+        check(done.startsWith("Breakthrough!"), "0.10% should allow the breakthrough: " + done);
+        if (done.startsWith("Breakthrough!")) {
+            row(">> golden_core -> nascent_soul", c, s);
+            checkBreakthrough("golden_core -> nascent_soul", before, Snap.of(c, s));
+        }
+
+        // C: two Daos do not add up; only the best one counts
+        c = new QiComponent();
+        s = new StatsComponent();
+        c.setRealmId("golden_core");
+        c.setLevel(9);
+        c.setQi(RealmLadder.costToAdvance(core, 9));
+        c.setSense(RealmLadder.senseCost(core, 9));
+        CultivationLogic.comprehend(c, "fire", 6);
+        CultivationLogic.comprehend(c, "water", 6);
+        String spread = CultivationLogic.breakthrough(c, s);
+        check(spread.contains("comprehension"), "0.06% in two Daos must not add up to 0.1%: " + spread);
+
+        // D: a Mid-Grade core is kept through the breakthrough
+        c = new QiComponent();
+        s = new StatsComponent();
+        c.setRealmId("golden_core");
+        c.setLevel(13);
+        c.setQi(RealmLadder.costToAdvance(core, 13));
+        c.setSense(RealmLadder.senseCost(core, 13));
+        CultivationLogic.comprehend(c, "earth", 10);
+        before = Snap.of(c, s);
+        String kept = CultivationLogic.breakthrough(c, s);
+        check(kept.startsWith("Breakthrough!"), "level 13 breakthrough failed: " + kept);
+        if (kept.startsWith("Breakthrough!")) {
+            row(">> golden_core -> nascent_soul", c, s);
+            checkBreakthrough("golden_core(13) -> nascent_soul", before, Snap.of(c, s));
+            check(c.getGrade("golden_core#tier").equals("mid_core"),
+                    "the Mid-Grade core was not recorded: " + c.getGrade("golden_core#tier"));
+            check(Math.abs(PowerRating.statAdvantage(s, c) - 1.5) < 1e-6,
+                    "the kept core tier should still give x1.5, got " + PowerRating.statAdvantage(s, c));
+        }
+
+        // E: cloning keeps comprehension (a copy that forgets it would silently lose progress)
+        QiComponent original = new QiComponent();
+        CultivationLogic.comprehend(original, "metal", 25);
+        QiComponent copy = (QiComponent) original.clone();
+        check(original.getDao(Dao.METAL) > 0 && copy.getDao(Dao.METAL) == original.getDao(Dao.METAL),
+                "clone lost Dao comprehension");
+
+        // F: the cap, and bad input
+        c = new QiComponent();
+        for (int i = 0; i < 12; i++) CultivationLogic.comprehend(c, "wood", 10_000);
+        check(c.getDao(Dao.WOOD) == DaoStates.FULL, "comprehension should stop at 100%, got " + c.getDao(Dao.WOOD));
+        check(CultivationLogic.comprehend(c, "lightning", 5).startsWith("Unknown Dao"), "unknown Dao accepted");
+        check(CultivationLogic.comprehend(c, "fire", 0).startsWith("Amount"), "zero amount accepted");
     }
 }

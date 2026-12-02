@@ -34,6 +34,8 @@ public class RealmEntry {
                             (e, v) -> e.tiers = v, e -> e.tiers).add()
                     .append(new KeyedCodec<>("ExtraLevelName", Codec.STRING, false),
                             (e, v) -> e.extraLevelName = v, e -> e.extraLevelName).add()
+                    .append(new KeyedCodec<>("EntryComprehension", Codec.FLOAT, false),
+                            (e, v) -> e.entryComprehension = v, e -> e.entryComprehension).add()
                     .build();
 
     private String id = "unnamed";
@@ -46,6 +48,7 @@ public class RealmEntry {
     private long senseBaseCost = 0;   // 0 means this realm does not use spiritual sense
     private LevelTierEntry[] tiers = new LevelTierEntry[0];
     private String extraLevelName = "";   // e.g. "Revolution": names the levels above the breakthrough level
+    private float entryComprehension = 0.0f;   // percent of one Dao needed to enter this realm
 
     public RealmEntry() {}
 
@@ -80,6 +83,11 @@ public class RealmEntry {
         return this;
     }
 
+    public RealmEntry withEntryComprehension(float percent) {
+        this.entryComprehension = percent;
+        return this;
+    }
+
     /** Turns file data into a safe, immutable realm, fixing nonsense values. */
     public RealmDef toDef() {
         int cap = Math.max(1, hardCap);
@@ -104,6 +112,7 @@ public class RealmEntry {
 
         return new RealmDef(safeId, safeName, cap, bt, Math.max(0L, baseCost), meridianBased,
                 List.copyOf(options), Math.max(0L, senseBaseCost), List.copyOf(tierList),
-                extraLevelName == null ? "" : extraLevelName);
+                extraLevelName == null ? "" : extraLevelName,
+                Math.max(0L, Math.round(entryComprehension * 10_000.0)));
     }
 }

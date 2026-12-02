@@ -6,6 +6,7 @@ import com.hypixel.hytale.codec.builder.BuilderCodec;
 import com.hypixel.hytale.component.Component;
 import com.hypixel.hytale.component.ComponentType;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
+import org.gratefulcoast.plugin.dao.Dao;
 
 public class QiComponent implements Component<EntityStore> {
 
@@ -27,6 +28,11 @@ public class QiComponent implements Component<EntityStore> {
                             (c, v) -> c.tokens = v, c -> c.tokens).add()
                     .append(new KeyedCodec<>("Sense", Codec.LONG, false),
                             (c, v) -> c.sense = v, c -> c.sense).add()
+                    .append(new KeyedCodec<>("DaoFire",  Codec.LONG, false), (c, v) -> c.daoFire = v,  c -> c.daoFire).add()
+                    .append(new KeyedCodec<>("DaoWater", Codec.LONG, false), (c, v) -> c.daoWater = v, c -> c.daoWater).add()
+                    .append(new KeyedCodec<>("DaoWood",  Codec.LONG, false), (c, v) -> c.daoWood = v,  c -> c.daoWood).add()
+                    .append(new KeyedCodec<>("DaoMetal", Codec.LONG, false), (c, v) -> c.daoMetal = v, c -> c.daoMetal).add()
+                    .append(new KeyedCodec<>("DaoEarth", Codec.LONG, false), (c, v) -> c.daoEarth = v, c -> c.daoEarth).add()
                     .build();
 
     private static ComponentType<EntityStore, QiComponent> type;
@@ -39,6 +45,7 @@ public class QiComponent implements Component<EntityStore> {
     private String grades = "";         // "realmId:optionId;realmId:optionId"
     private String tokens = "";         // placeholder requirements, "a,b,c"
     private long sense = 0;
+    private long daoFire, daoWater, daoWood, daoMetal, daoEarth;   // millionths of a Dao
 
     public static ComponentType<EntityStore, QiComponent> getComponentType() { return type; }
     public static void setComponentType(ComponentType<EntityStore, QiComponent> t) { type = t; }
@@ -56,6 +63,25 @@ public class QiComponent implements Component<EntityStore> {
     public String getTokens() { return tokens; }
     public long getSense() { return sense; }
     public void setSense(long sense) { this.sense = sense; }
+    public long getDao(Dao dao) {
+        return switch (dao) {
+            case FIRE -> daoFire;
+            case WATER -> daoWater;
+            case WOOD -> daoWood;
+            case METAL -> daoMetal;
+            case EARTH -> daoEarth;
+        };
+    }
+
+    public void setDao(Dao dao, long units) {
+        switch (dao) {
+            case FIRE -> daoFire = units;
+            case WATER -> daoWater = units;
+            case WOOD -> daoWood = units;
+            case METAL -> daoMetal = units;
+            case EARTH -> daoEarth = units;
+        }
+    }
 
     // ----- grades: which option the player took when entering each realm -----
 
@@ -121,6 +147,11 @@ public class QiComponent implements Component<EntityStore> {
         copy.grades = this.grades;
         copy.tokens = this.tokens;
         copy.sense = this.sense;
+        copy.daoFire = this.daoFire;
+        copy.daoWater = this.daoWater;
+        copy.daoWood = this.daoWood;
+        copy.daoMetal = this.daoMetal;
+        copy.daoEarth = this.daoEarth;
 
         return copy;
     }

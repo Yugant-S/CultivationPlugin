@@ -38,6 +38,7 @@ public class CultivationCommand extends AbstractCommand {
         this.addSubCommand(new Power());
         this.addSubCommand(new Choose());
         this.addSubCommand(new Token());
+        this.addSubCommand(new Comprehend());
         this.setPermissionGroups(new String[]{"hytale:None"});
     }
 
@@ -202,6 +203,21 @@ public class CultivationCommand extends AbstractCommand {
                     + "\nOverreach: " + String.format("%+.2f", overreach)
                     + "\nPower exponent: " + String.format("%.2f", exponent)
                     + "\nCombat power: " + cpText;
+        }
+    }
+
+    /** TEST ONLY: remove before real players use the server. */
+    private static final class Comprehend extends PlayerSub {
+        private final RequiredArg<String> daoArg = this.withRequiredArg(
+                "dao", "fire, water, wood, metal or earth", ArgTypes.STRING);
+        private final RequiredArg<Integer> amountArg = this.withRequiredArg(
+                "amount", "Hundredths of a percent, e.g. 10 means 0.10%", ArgTypes.INTEGER);
+
+        Comprehend() { super("comprehend", "Gain Dao comprehension (test).", "comp"); }
+
+        @Override protected String run(CommandContext ctx, Store<EntityStore> store,
+                                       Ref<EntityStore> ref, QiComponent c) {
+            return CultivationLogic.comprehend(c, this.daoArg.get(ctx), this.amountArg.get(ctx));
         }
     }
 }
