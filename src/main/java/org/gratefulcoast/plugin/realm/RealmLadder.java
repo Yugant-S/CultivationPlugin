@@ -97,4 +97,11 @@ public final class RealmLadder {
         }
         return stageLabel(level);
     }
+
+    public static RealmDef find(String id) {
+        for (RealmDef r : realms) {
+            if (r.id().equals(id)) return r;
+        }
+        return null;
+    }
 }

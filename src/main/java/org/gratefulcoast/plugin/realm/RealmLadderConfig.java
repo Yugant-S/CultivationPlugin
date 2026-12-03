@@ -49,7 +49,10 @@ public class RealmLadderConfig {
                 }),
                 new RealmEntry("nascent_soul", "Nascent Soul", 9, 9, 51200, false)
                         .withSense(1600)
-                        .withEntryComprehension(0.1f)
+                        .withEntryComprehension(0.1f),
+                new RealmEntry("divinity_transformation", "Divinity Transformation", 9, 9, 204800, false)
+                        .withSense(6400)
+                        .withEntryComprehension(1.0f)
         };
     }
 }

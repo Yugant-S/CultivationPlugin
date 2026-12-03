@@ -3,6 +3,8 @@ package org.gratefulcoast.plugin.stats;
 import org.gratefulcoast.plugin.component.QiComponent;
 import org.gratefulcoast.plugin.component.StatsComponent;
 import org.gratefulcoast.plugin.cultivation.CultivationLogic;
+import org.gratefulcoast.plugin.divine.DivineAbilityDef;
+import org.gratefulcoast.plugin.divine.DivineRegistry;
 import org.gratefulcoast.plugin.power.PowerRating;
 import org.gratefulcoast.plugin.realm.EntryOption;
 import org.gratefulcoast.plugin.realm.LevelTier;
@@ -69,6 +71,11 @@ public final class StatCalculator {
             }
         }
 
+        for (DivineAbilityDef a : DivineRegistry.all()) {
+            if (cult.hasDivine(a.id()) && a.statPercent() != 0) {
+                addPercent(mods, a.name(), a.statPercent());
+            }
+        }
         return mods;
     }
 

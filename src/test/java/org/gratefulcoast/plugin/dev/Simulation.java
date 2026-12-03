@@ -16,6 +16,11 @@ import org.gratefulcoast.plugin.dao.DaoConfig;
 import org.gratefulcoast.plugin.dao.DaoRegistry;
 import org.gratefulcoast.plugin.dao.DaoEntry;
 import org.gratefulcoast.plugin.util.Numbers;
+import org.gratefulcoast.plugin.divine.DivineAbilityDef;
+import org.gratefulcoast.plugin.divine.DivineAbilityEntry;
+import org.gratefulcoast.plugin.divine.DivineRegistry;
+import org.gratefulcoast.plugin.divine.DivineConfig;
+import org.gratefulcoast.plugin.cultivation.DivineLogic;
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.HashSet;
@@ -49,6 +54,7 @@ public class Simulation {
         numberTests();
         daoListTests();
         growthTests();
+        divineTests();
 
         System.out.println();
         System.out.println(failures == 0 ? "ALL CHECKS PASSED" : failures + " CHECK(S) FAILED");
@@ -636,6 +642,157 @@ public class Simulation {
             long top = RealmLadder.costToAdvance(r, r.hardCap());
             check(top > 0 && top < Long.MAX_VALUE / 1_000,
                     r.id() + ": the top-level qi cost is too close to the limit of long: " + top);
+        }
+    }
+
+    private static QiComponent divinityCharacter() {
+        QiComponent c = new QiComponent();
+        c.setRealmId("divinity_transformation");
+        c.setLevel(1);
+        return c;
+    }
+
+    private static void divineTests() {
+        System.out.println();
+        System.out.println("=== DIVINITY TRANSFORMATION AND DIVINE ABILITIES ===");
+
+        // A: the realm and its gate
+        RealmDef nascent = RealmLadder.byId("nascent_soul");
+        RealmDef divinity = RealmLadder.find("divinity_transformation");
+        check(divinity != null, "the Divinity Transformation realm is missing");
+        if (divinity == null) return;
+        check(RealmLadder.indexOf(divinity) == RealmLadder.indexOf(nascent) + 1,
+                "Divinity Transformation should follow Nascent Soul directly");
+        check(divinity.entryComprehension() == 10_000L,
+                "it should need 1% (10,000 units), got " + divinity.entryComprehension());
+
+        QiComponent c = new QiComponent();
+        StatsComponent s = new StatsComponent();
+        c.setRealmId("nascent_soul");
+        c.setLevel(9);
+        c.setQi(RealmLadder.costToAdvance(nascent, 9));
+        c.setSense(RealmLadder.senseCost(nascent, 9));
+        CultivationLogic.comprehend(c, "fire", 10);                        // 0.10% no longer enough
+        check(CultivationLogic.breakthrough(c, s).contains("comprehension"),
+                "0.10% should not open Divinity Transformation");
+        CultivationLogic.comprehend(c, "fire", 89);                        // 0.99%
+        check(CultivationLogic.breakthrough(c, s).contains("comprehension"), "0.99% should not open it either");
+        String awakening = CultivationLogic.comprehend(c, "fire", 1);      // exactly 1.00%
+        check(awakening.contains("Law Awakening"), "1% should announce Law Awakening: " + awakening);
+        Snap before = Snap.of(c, s);
+        String entered = CultivationLogic.breakthrough(c, s);
+        check(entered.startsWith("Breakthrough!"), "1% should allow the breakthrough: " + entered);
+        if (entered.startsWith("Breakthrough!")) {
+            row(">> nascent_soul -> divinity_transformation", c, s);
+            checkBreakthrough("nascent_soul -> divinity_transformation", before, Snap.of(c, s));
+        }
+
+        // B: the default abilities are consistent
+        List<DivineAbilityDef> all = DivineRegistry.all();
+        check(all.size() >= 6, "expected at least 6 default divine abilities, got " + all.size());
+        HashSet<String> ids = new HashSet<>();
+        for (DivineAbilityDef a : all) {
+            check(ids.add(a.id()), "duplicate ability id: " + a.id());
+            check(a.fragments() >= 1, a.id() + " needs at least one fragment");
+            check(a.minRealm().isEmpty() || RealmLadder.find(a.minRealm()) != null,
+                    a.id() + " names a realm that does not exist: " + a.minRealm());
+            check(a.dao().isEmpty() || DaoRegistry.find(a.dao()) != null,
+                    a.id() + " names a Dao that does not exist: " + a.dao());
+        }
+        DivineAbilityDef flame = DivineRegistry.find("divine_flame");
+        DivineAbilityDef time = DivineRegistry.find("divine_time");
+        check(flame != null && time != null, "divine_flame and divine_time should exist");
+        if (flame == null || time == null) return;
+        check(time.fragments() >= 5 * flame.fragments(),
+                "the rarest ability should need at least five times the fragments of the easiest");
+
+        // C: forging
+        c = divinityCharacter();
+        s = new StatsComponent();
+        CultivationLogic.comprehend(c, "fire", 100);                       // 1.00% in three Daos
+        CultivationLogic.comprehend(c, "frost", 100);
+        CultivationLogic.comprehend(c, "lightning", 100);
+        check(DivineLogic.forge(c, "banana").startsWith("Unknown divine ability"), "an unknown ability was accepted");
+        String none = DivineLogic.forge(c, "divine_flame");
+        check(none.contains("fragments 0/50"), "forging without fragments should say how many are missing: " + none);
+
+        DivineLogic.grantFragments(c, "divine_flame", 49);
+        check(DivineLogic.forge(c, "divine_flame").contains("fragments 49/50"), "49 of 50 fragments should still refuse");
+        check(c.getFragments("divine_flame") == 49, "a refused forge must not consume fragments");
+
+        DivineLogic.grantFragments(c, "divine_flame", 1);
+        double powerBefore = PowerRating.combatPower(s, c);
+        String forged = DivineLogic.forge(c, "divine_flame");
+        check(forged.startsWith("You forge"), "50 fragments should forge Divine Flame: " + forged);
+        check(c.hasDivine("divine_flame") && c.getFragments("divine_flame") == 0,
+                "the fragments should be spent and the ability held");
+        check(Math.abs(PowerRating.statAdvantage(s, c) - 1.10) < 1e-6,
+                "Divine Flame should give x1.10, got " + PowerRating.statAdvantage(s, c));
+        check(PowerRating.combatPower(s, c) > powerBefore, "forging should raise combat power");
+        row("forged Divine Flame", c, s);
+        check(DivineLogic.forge(c, "divine_flame").contains("already"), "forging twice should be refused");
+
+        DivineLogic.grantFragments(c, "divine_frost", 50);
+        check(DivineLogic.forge(c, "divine_frost").startsWith("You forge"), "Divine Frost should forge");
+        row("forged Divine Frost", c, s);
+        DivineLogic.grantFragments(c, "divine_thunder", 100);
+        check(DivineLogic.forge(c, "divine_thunder").startsWith("You forge"), "Divine Thunder should forge");
+        row("forged Divine Thunder", c, s);
+        check(Math.abs(PowerRating.statAdvantage(s, c) - 1.35) < 1e-6,
+                "three abilities should add up to x1.35, got " + PowerRating.statAdvantage(s, c));
+        check(CultivationLogic.status(c).contains("Divine Flame"), "status should list held abilities");
+        check(DivineLogic.listText(c).contains("OWNED"), "the ability list should mark held abilities");
+
+        // D: the realm gate and the Dao gate
+        QiComponent early = new QiComponent();
+        early.setRealmId("nascent_soul");
+        early.setLevel(1);
+        CultivationLogic.comprehend(early, "fire", 100);
+        DivineLogic.grantFragments(early, "divine_flame", 50);
+        String tooEarly = DivineLogic.forge(early, "divine_flame");
+        check(tooEarly.contains("realm"), "Nascent Soul should not be able to forge: " + tooEarly);
+        check(early.getFragments("divine_flame") == 50 && !early.hasDivine("divine_flame"),
+                "a refused forge changed something");
+
+        QiComponent shallow = divinityCharacter();
+        CultivationLogic.comprehend(shallow, "fire", 50);                  // only 0.50%
+        DivineLogic.grantFragments(shallow, "divine_flame", 50);
+        check(DivineLogic.forge(shallow, "divine_flame").contains("needs Dao of Flame"),
+                "0.50% should not be enough for Divine Flame");
+
+        QiComponent ancient = divinityCharacter();
+        DivineLogic.grantFragments(ancient, "divine_time", 500);
+        CultivationLogic.comprehend(ancient, "time", 499);                 // 4.99%
+        check(DivineLogic.forge(ancient, "divine_time").contains("needs Dao of Time"),
+                "4.99% should not be enough for Divine Time");
+        CultivationLogic.comprehend(ancient, "time", 1);                   // 5.00%
+        check(DivineLogic.forge(ancient, "divine_time").startsWith("You forge"),
+                "5% and 500 fragments should forge Divine Time");
+
+        // E: copies keep abilities and fragments, and do not share them
+        QiComponent original = divinityCharacter();
+        DivineLogic.grantFragments(original, "divine_sword", 30);
+        original.addDivine("divine_flame");
+        QiComponent copy = (QiComponent) original.clone();
+        check(copy.getFragments("divine_sword") == 30 && copy.hasDivine("divine_flame"), "clone lost divine data");
+        DivineLogic.grantFragments(original, "divine_sword", 5);
+        check(copy.getFragments("divine_sword") == 30, "the clone shares fragment counts with the original");
+
+        // F: bad data fails safe
+        DivineRegistry.load(new DivineConfig(new DivineAbilityEntry[]{
+                new DivineAbilityEntry("ghost_blade", "Ghost Blade", "", 0.0f, 10, 0.2f, "no_such_realm"),
+                new DivineAbilityEntry(" Soul Eater! ", "Soul Eater", "", 0.0f, 0, 0.0f, "")}));
+        try {
+            check(DivineRegistry.find("soul_eater_") != null, "ids should be cleaned: " + DivineRegistry.idList());
+            check(DivineRegistry.find("soul_eater_").fragments() == 1, "fragments should be at least 1");
+            QiComponent broken = divinityCharacter();
+            DivineLogic.grantFragments(broken, "ghost_blade", 10);
+            check(DivineLogic.forge(broken, "ghost_blade").contains("not in the ladder"),
+                    "an unknown realm should lock the ability, not unlock it");
+            DivineRegistry.load(new DivineConfig(new DivineAbilityEntry[0]));
+            check(DivineRegistry.find("divine_flame") != null, "an empty list should fall back to the defaults");
+        } finally {
+            DivineRegistry.load(new DivineConfig());   // never leave test data behind
         }
     }
 }

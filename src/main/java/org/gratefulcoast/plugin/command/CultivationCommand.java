@@ -14,6 +14,7 @@ import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import org.gratefulcoast.plugin.component.QiComponent;
 import org.gratefulcoast.plugin.component.StatsComponent;
 import org.gratefulcoast.plugin.cultivation.CultivationLogic;
+import org.gratefulcoast.plugin.cultivation.DivineLogic;
 import org.gratefulcoast.plugin.power.PowerRating;
 import org.gratefulcoast.plugin.stats.Stat;
 import org.gratefulcoast.plugin.stats.StatCalculator;
@@ -42,6 +43,9 @@ public class CultivationCommand extends AbstractCommand {
         this.addSubCommand(new Token());
         this.addSubCommand(new Comprehend());
         this.addSubCommand(new Daos());
+        this.addSubCommand(new Divine());
+        this.addSubCommand(new Forge());
+        this.addSubCommand(new Fragment());
         this.setPermissionGroups(new String[]{"hytale:None"});
     }
 
@@ -224,6 +228,42 @@ public class CultivationCommand extends AbstractCommand {
         @Override protected String run(CommandContext ctx, Store<EntityStore> store,
                                        Ref<EntityStore> ref, QiComponent c) {
             return DaoRegistry.listText();
+        }
+    }
+
+    private static final class Divine extends PlayerSub {
+        Divine() { super("divine", "List divine abilities and your progress.", "dv"); }
+
+        @Override protected String run(CommandContext ctx, Store<EntityStore> store,
+                                       Ref<EntityStore> ref, QiComponent c) {
+            return DivineLogic.listText(c);
+        }
+    }
+
+    private static final class Forge extends PlayerSub {
+        private final RequiredArg<String> abilityArg = this.withRequiredArg(
+                "ability", "Divine ability id, e.g. divine_flame", ArgTypes.STRING);
+
+        Forge() { super("forge", "Forge a divine ability.", "fg"); }
+
+        @Override protected String run(CommandContext ctx, Store<EntityStore> store,
+                                       Ref<EntityStore> ref, QiComponent c) {
+            return DivineLogic.forge(c, this.abilityArg.get(ctx));
+        }
+    }
+
+    /** TEST ONLY: remove before real players use the server. */
+    private static final class Fragment extends PlayerSub {
+        private final RequiredArg<String> abilityArg = this.withRequiredArg(
+                "ability", "Divine ability id, e.g. divine_flame", ArgTypes.STRING);
+        private final RequiredArg<Integer> countArg = this.withRequiredArg(
+                "count", "How many test fragments to give yourself", ArgTypes.INTEGER);
+
+        Fragment() { super("fragment", "Give yourself test fragments.", "frag"); }
+
+        @Override protected String run(CommandContext ctx, Store<EntityStore> store,
+                                       Ref<EntityStore> ref, QiComponent c) {
+            return DivineLogic.grantFragments(c, this.abilityArg.get(ctx), this.countArg.get(ctx));
         }
     }
 }

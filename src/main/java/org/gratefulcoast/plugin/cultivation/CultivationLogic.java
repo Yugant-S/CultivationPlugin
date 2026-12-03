@@ -5,6 +5,8 @@ import com.hypixel.hytale.component.Store;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import org.gratefulcoast.plugin.component.QiComponent;
 import org.gratefulcoast.plugin.component.StatsComponent;
+import org.gratefulcoast.plugin.divine.DivineAbilityDef;
+import org.gratefulcoast.plugin.divine.DivineRegistry;
 import org.gratefulcoast.plugin.realm.LevelTier;
 import org.gratefulcoast.plugin.realm.RealmDef;
 import org.gratefulcoast.plugin.realm.RealmLadder;
@@ -296,6 +298,15 @@ public final class CultivationLogic {
                         .append(DaoStates.percent(units)).append(" - ").append(DaoStates.stateName(units));
             }
         }
+
+        StringBuilder held = new StringBuilder();
+        for (DivineAbilityDef a : DivineRegistry.all()) {
+            if (c.hasDivine(a.id())) {
+                if (held.length() > 0) held.append(", ");
+                held.append(a.name());
+            }
+        }
+        if (held.length() > 0) sb.append("\nDivine abilities: ").append(held);
 
         return sb.toString();
     }
