@@ -10,8 +10,10 @@ import org.gratefulcoast.plugin.realm.RealmDef;
 import org.gratefulcoast.plugin.realm.RealmLadder;
 import org.gratefulcoast.plugin.stats.Stat;
 import org.gratefulcoast.plugin.realm.EntryOption;
-import org.gratefulcoast.plugin.dao.Dao;
 import org.gratefulcoast.plugin.dao.DaoStates;
+import org.gratefulcoast.plugin.dao.DaoDef;
+import org.gratefulcoast.plugin.dao.DaoRegistry;
+import org.gratefulcoast.plugin.util.Numbers;
 
 
 public final class CultivationLogic {
@@ -57,7 +59,7 @@ public final class CultivationLogic {
     public static void addProgress(QiComponent c, StatsComponent stats, long qiAmount, long senseAmount) {
         RealmDef realm = RealmLadder.byId(c.getRealmId());
         if (usesSense(realm) && senseAmount > 0) {
-            c.setSense(c.getSense() + senseAmount);
+            c.setSense(Numbers.addSaturating(c.getSense(), senseAmount));
         }
         int oldLevel = c.getLevel();
         applyProgress(c, qiAmount);
@@ -69,7 +71,7 @@ public final class CultivationLogic {
 
     private static void applyProgress(QiComponent c, long amount) {
         RealmDef realm = RealmLadder.byId(c.getRealmId());
-        c.setQi(c.getQi() + amount);
+        c.setQi(Numbers.addSaturating(c.getQi(), amount));
 
         if (realm.meridianBased()) {
             while (c.getQi() >= MERIDIAN_COST && c.getMeridians() < MERIDIAN_MAX) {
@@ -118,11 +120,10 @@ public final class CultivationLogic {
         }
         long need = RealmLadder.costToAdvance(realm, c.getLevel());
         if (c.getQi() < need) {
-            return "Your qi is not full yet (" + fmt(c.getQi()) + " / " + fmt(need) + ").";
+            return "Your qi is not full yet (" + barText(c.getQi(), need) + ").";
         }
         if (!senseOk(c, realm)) {
-            return "Your spiritual sense is not strong enough yet (" + fmt(c.getSense()) + " / "
-                    + fmt(RealmLadder.senseCost(realm, c.getLevel())) + ").";
+            return "Your spiritual sense is not strong enough yet (" + barText(c.getSense(), RealmLadder.senseCost(realm, c.getLevel())) + ").";
         }
         c.setQi(0);
         c.setLevel(c.getLevel() + 1);
@@ -258,8 +259,10 @@ public final class CultivationLogic {
                     .append(" (breakthrough at ").append(MERIDIAN_MIN).append(")\n");
             sb.append("Progress to next meridian: ").append(c.getQi()).append("/").append(MERIDIAN_COST);
         } else {
-            sb.append("Qi: ").append(fmt(c.getQi())).append(" / ")
-                    .append(fmt(RealmLadder.costToAdvance(realm, c.getLevel()))).append("\n");
+            long qiNeed = RealmLadder.costToAdvance(realm, c.getLevel());
+            int qiPct = qiNeed > 0 ? (int) Math.min(100L, (long) Math.floor(100.0 * c.getQi() / qiNeed)) : 0;
+            sb.append("Qi: ").append(qiPct).append("% (").append(fmt(c.getQi())).append(" / ")
+                    .append(fmt(qiNeed)).append(")\n");
             sb.append("Meridians kept: ").append(c.getMeridians());
         }
 
@@ -286,10 +289,10 @@ public final class CultivationLogic {
             if (kept != null) sb.append("\n").append(r.name()).append(": ").append(kept.name());
         }
 
-        for (Dao d : Dao.values()) {
-            long units = c.getDao(d);
+        for (DaoDef d : DaoRegistry.all()) {
+            long units = c.getDao(d.id());
             if (units > 0) {
-                sb.append("\n").append(d.displayName()).append(" Dao: ")
+                sb.append("\n").append(d.name()).append(" Dao: ")
                         .append(DaoStates.percent(units)).append(" - ").append(DaoStates.stateName(units));
             }
         }
@@ -321,7 +324,13 @@ public final class CultivationLogic {
         return "Granted " + amount + " test points. Unspent: " + stats.getUnspent() + ".";
     }
 
-    private static String fmt(long n) { return String.format("%,d", n); }
+    private static String fmt(long n) { return Numbers.compact(n); }
+
+    /** "97%, 231.01K / 238.05K". The percent never shows 100 until the bar is truly full. */
+    private static String barText(long have, long need) {
+        int pct = need > 0 ? (int) Math.min(100L, (long) Math.floor(100.0 * have / need)) : 0;
+        return pct + "%, " + fmt(have) + " / " + fmt(need);
+    }
 
     public static boolean usesSense(RealmDef realm) {
         return realm.senseBaseCost() > 0;
@@ -340,21 +349,21 @@ public final class CultivationLogic {
 
     public static long bestDaoUnits(QiComponent c) {
         long best = 0L;
-        for (Dao d : Dao.values()) best = Math.max(best, c.getDao(d));
+        for (DaoDef d : DaoRegistry.all()) best = Math.max(best, c.getDao(d.id()));
         return best;
     }
 
     /** TEST ONLY: stands in for real comprehension. The amount is in hundredths of a percent. */
     public static String comprehend(QiComponent c, String daoName, int hundredths) {
-        Dao dao = Dao.fromName(daoName);
-        if (dao == null) return "Unknown Dao. Choose from: fire, water, wood, metal, earth.";
+        DaoDef dao = DaoRegistry.find(daoName);
+        if (dao == null) return "Unknown Dao. Choose from: " + DaoRegistry.idList() + ".";
         if (hundredths <= 0 || hundredths > 10_000) {
             return "Amount must be between 1 and 10000 (hundredths of a percent, so 10 means 0.10%).";
         }
-        long before = c.getDao(dao);
+        long before = c.getDao(dao.id());
         long after = Math.min(DaoStates.FULL, before + hundredths * 100L);
-        c.setDao(dao, after);
-        String text = "Your " + dao.displayName() + " Dao comprehension: " + DaoStates.percent(after)
+        c.setDao(dao.id(), after);
+        String text = "Your " + dao.name() + " Dao comprehension: " + DaoStates.percent(after)
                 + " (" + DaoStates.stateName(after) + ")";
         String milestone = DaoStates.milestoneCrossed(before, after);
         if (!milestone.isEmpty()) text += "\nMilestone reached: " + milestone + "!";

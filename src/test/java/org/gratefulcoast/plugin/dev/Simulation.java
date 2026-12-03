@@ -10,9 +10,11 @@ import org.gratefulcoast.plugin.stats.Stat;
 import org.gratefulcoast.plugin.stats.StatCalculator;
 import org.gratefulcoast.plugin.stats.StatModifier;
 import org.gratefulcoast.plugin.realm.EntryOption;
-import org.gratefulcoast.plugin.dao.Dao;
 import org.gratefulcoast.plugin.dao.DaoStates;
-
+import org.gratefulcoast.plugin.dao.DaoConfig;
+import org.gratefulcoast.plugin.dao.DaoRegistry;
+import org.gratefulcoast.plugin.dao.DaoEntry;
+import org.gratefulcoast.plugin.util.Numbers;
 import java.util.EnumMap;
 import java.util.Map;
 
@@ -40,6 +42,7 @@ public class Simulation {
         goldenCoreTests();
         scaleTests();
         daoTests();
+        numberTests();
 
         System.out.println();
         System.out.println(failures == 0 ? "ALL CHECKS PASSED" : failures + " CHECK(S) FAILED");
@@ -409,6 +412,9 @@ public class Simulation {
             double actual = StatCalculator.compute(s, c).get(Stat.VITALITY);
             check(Math.abs(actual - expected) < 1e-9,
                     r.id() + ": a plain character's Vitality should be " + expected + " but is " + actual);
+            check(PowerRating.rating(s, c) == 100L * RealmLadder.indexOf(r),
+                    r.id() + ": the rating at the start of a realm should be 100 x its index, got "
+                            + PowerRating.rating(s, c));
         }
     }
 
@@ -500,14 +506,69 @@ public class Simulation {
         QiComponent original = new QiComponent();
         CultivationLogic.comprehend(original, "metal", 25);
         QiComponent copy = (QiComponent) original.clone();
-        check(original.getDao(Dao.METAL) > 0 && copy.getDao(Dao.METAL) == original.getDao(Dao.METAL),
+        check(original.getDao("metal") > 0 && copy.getDao("metal") == original.getDao("metal"),
                 "clone lost Dao comprehension");
+        CultivationLogic.comprehend(original, "metal", 25);
+        check(copy.getDao("metal") == 2_500L, "the clone shares data with the original: " + copy.getDao("metal"));
 
         // F: the cap, and bad input
         c = new QiComponent();
         for (int i = 0; i < 12; i++) CultivationLogic.comprehend(c, "wood", 10_000);
-        check(c.getDao(Dao.WOOD) == DaoStates.FULL, "comprehension should stop at 100%, got " + c.getDao(Dao.WOOD));
+        check(c.getDao("wood") == DaoStates.FULL, "comprehension should stop at 100%, got " + c.getDao("wood"));
         check(CultivationLogic.comprehend(c, "lightning", 5).startsWith("Unknown Dao"), "unknown Dao accepted");
         check(CultivationLogic.comprehend(c, "fire", 0).startsWith("Amount"), "zero amount accepted");
+
+        // G: adding a Dao is a data change, not a code change
+        DaoRegistry.load(new DaoConfig(new DaoEntry[]{
+                new DaoEntry("fire", "Fire"),
+                new DaoEntry("time", "Time"),
+                new DaoEntry(" Sword Dao! ", "Sword")}));
+        try {
+            check(DaoRegistry.find("time") != null, "a Dao added in data should be found");
+            check(DaoRegistry.find("water") == null, "a Dao left out of the data should not exist");
+            check(DaoRegistry.find("sword_dao_") != null, "ids should be cleaned: " + DaoRegistry.idList());
+            c = new QiComponent();
+            s = new StatsComponent();
+            c.setRealmId("golden_core");
+            c.setLevel(9);
+            c.setQi(RealmLadder.costToAdvance(core, 9));
+            c.setSense(RealmLadder.senseCost(core, 9));
+            CultivationLogic.comprehend(c, "time", 10);
+            check(CultivationLogic.breakthrough(c, s).startsWith("Breakthrough!"),
+                    "a Dao added later should satisfy the gate");
+            DaoRegistry.load(new DaoConfig(new DaoEntry[0]));
+            check(DaoRegistry.find("fire") != null, "an empty Dao list should fall back to the defaults");
+        } finally {
+            DaoRegistry.load(new DaoConfig());   // never leave test data behind
+        }
+    }
+
+    private static void numberTests() {
+        System.out.println();
+        System.out.println("=== NUMBERS ===");
+        String[][] doubles = {
+                {"0.0", Numbers.compact(0.0)}, {"1.2", Numbers.compact(1.2)},
+                {"1,234.5", Numbers.compact(1234.5)}, {"12.34K", Numbers.compact(12_340.0)},
+                {"263.98K", Numbers.compact(263_976.8)}, {"1.50M", Numbers.compact(1_500_000.0)},
+                {"2.63B", Numbers.compact(2_631_600_000.0)}, {"4.20T", Numbers.compact(4.2e12)},
+                {"1.00M", Numbers.compact(999_999.5)}, {"1.00e+15", Numbers.compact(1.0e15)},
+                {"-12.34K", Numbers.compact(-12_340.0)}, {"9,999", Numbers.compact(9_999L)},
+                {"238.05K", Numbers.compact(238_050L)}};
+        for (String[] pair : doubles) {
+            check(pair[0].equals(pair[1]), "expected " + pair[0] + " but got " + pair[1]);
+        }
+        check(Numbers.addSaturating(5, 7) == 12, "plain addition broke");
+        check(Numbers.addSaturating(Long.MAX_VALUE - 5, 100) == Long.MAX_VALUE, "addition should clamp at the top");
+        check(Numbers.addSaturating(Long.MIN_VALUE + 5, -100) == Long.MIN_VALUE, "addition should clamp at the bottom");
+
+        // qi and sense must never wrap around to a negative number
+        QiComponent c = freshFoundation();
+        StatsComponent s = new StatsComponent();
+        c.setSense(Long.MAX_VALUE - 5);
+        CultivationLogic.addProgress(c, s, 0, 1_000);
+        check(c.getSense() == Long.MAX_VALUE, "sense should clamp, got " + c.getSense());
+        c.setQi(Long.MAX_VALUE - 5);
+        CultivationLogic.addProgress(c, s, 1_000, 0);
+        check(c.getQi() >= 0, "qi wrapped around to " + c.getQi());
     }
 }

@@ -62,4 +62,9 @@ public final class PowerRating {
     private static double clamp01(double v) {
         return Math.max(0.0, Math.min(1.0, v));
     }
+
+    /** Headline power measure: 100 x the exponent. Every 100 points is one full realm (10x combat power). */
+    public static long rating(StatsComponent stats, QiComponent c) {
+        return Math.round(100.0 * exponent(stats, c));
+    }
 }

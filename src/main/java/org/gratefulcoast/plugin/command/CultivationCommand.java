@@ -17,6 +17,7 @@ import org.gratefulcoast.plugin.cultivation.CultivationLogic;
 import org.gratefulcoast.plugin.power.PowerRating;
 import org.gratefulcoast.plugin.stats.Stat;
 import org.gratefulcoast.plugin.stats.StatCalculator;
+import org.gratefulcoast.plugin.util.Numbers;
 
 import javax.annotation.Nonnull;
 import java.util.Map;
@@ -116,7 +117,7 @@ public class CultivationCommand extends AbstractCommand {
             StringBuilder sb = new StringBuilder("Your stats:");
             for (Stat s : Stat.values()) {
                 sb.append("\n").append(s.displayName()).append(": ")
-                        .append(String.format("%.1f", values.get(s)));
+                        .append(Numbers.compact(values.get(s)));
             }
             sb.append("\nUnspent points: ").append(stats.getUnspent());
             return sb.toString();
@@ -192,24 +193,18 @@ public class CultivationCommand extends AbstractCommand {
         @Override protected String run(CommandContext ctx, Store<EntityStore> store,
                                        Ref<EntityStore> ref, QiComponent c) {
             StatsComponent stats = CultivationLogic.getOrCreateStats(store, ref);
-            double fullness = PowerRating.fullness(c);
-            double advantage = PowerRating.statAdvantage(stats, c);
-            double overreach = PowerRating.overreach(stats, c);
-            double exponent = PowerRating.exponent(stats, c);
-            double cp = PowerRating.combatPower(stats, c);
-            String cpText = cp >= 1_000_000 ? String.format("%.3e", cp) : String.format("%,.1f", cp);
-            return "Realm progress: " + String.format("%.0f%%", fullness * 100)
-                    + "\nStat advantage: x" + String.format("%.2f", advantage)
-                    + "\nOverreach: " + String.format("%+.2f", overreach)
-                    + "\nPower exponent: " + String.format("%.2f", exponent)
-                    + "\nCombat power: " + cpText;
+            return "Power rating: " + PowerRating.rating(stats, c)
+                    + "\nCombat power: " + Numbers.compact(PowerRating.combatPower(stats, c))
+                    + "\nRealm progress: " + String.format("%.0f%%", PowerRating.fullness(c) * 100)
+                    + "\nStat advantage: x" + String.format("%.2f", PowerRating.statAdvantage(stats, c))
+                    + "\nOverreach: " + String.format("%+.2f", PowerRating.overreach(stats, c));
         }
     }
 
     /** TEST ONLY: remove before real players use the server. */
     private static final class Comprehend extends PlayerSub {
         private final RequiredArg<String> daoArg = this.withRequiredArg(
-                "dao", "fire, water, wood, metal or earth", ArgTypes.STRING);
+                "dao", "Dao id, e.g. fire", ArgTypes.STRING);
         private final RequiredArg<Integer> amountArg = this.withRequiredArg(
                 "amount", "Hundredths of a percent, e.g. 10 means 0.10%", ArgTypes.INTEGER);
 
