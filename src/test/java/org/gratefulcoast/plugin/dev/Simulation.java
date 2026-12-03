@@ -10,6 +10,7 @@ import org.gratefulcoast.plugin.stats.Stat;
 import org.gratefulcoast.plugin.stats.StatCalculator;
 import org.gratefulcoast.plugin.stats.StatModifier;
 import org.gratefulcoast.plugin.realm.EntryOption;
+import org.gratefulcoast.plugin.dao.DaoDef;
 import org.gratefulcoast.plugin.dao.DaoStates;
 import org.gratefulcoast.plugin.dao.DaoConfig;
 import org.gratefulcoast.plugin.dao.DaoRegistry;
@@ -17,6 +18,9 @@ import org.gratefulcoast.plugin.dao.DaoEntry;
 import org.gratefulcoast.plugin.util.Numbers;
 import java.util.EnumMap;
 import java.util.Map;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
 
 /** Plays a character automatically and checks the rules. Run it with the green arrow next to main. */
 public class Simulation {
@@ -43,6 +47,8 @@ public class Simulation {
         scaleTests();
         daoTests();
         numberTests();
+        daoListTests();
+        growthTests();
 
         System.out.println();
         System.out.println(failures == 0 ? "ALL CHECKS PASSED" : failures + " CHECK(S) FAILED");
@@ -515,7 +521,7 @@ public class Simulation {
         c = new QiComponent();
         for (int i = 0; i < 12; i++) CultivationLogic.comprehend(c, "wood", 10_000);
         check(c.getDao("wood") == DaoStates.FULL, "comprehension should stop at 100%, got " + c.getDao("wood"));
-        check(CultivationLogic.comprehend(c, "lightning", 5).startsWith("Unknown Dao"), "unknown Dao accepted");
+        check(CultivationLogic.comprehend(c, "banana", 5).startsWith("Unknown Dao"), "unknown Dao accepted");
         check(CultivationLogic.comprehend(c, "fire", 0).startsWith("Amount"), "zero amount accepted");
 
         // G: adding a Dao is a data change, not a code change
@@ -570,5 +576,66 @@ public class Simulation {
         c.setQi(Long.MAX_VALUE - 5);
         CultivationLogic.addProgress(c, s, 1_000, 0);
         check(c.getQi() >= 0, "qi wrapped around to " + c.getQi());
+    }
+
+    private static void daoListTests() {
+        System.out.println();
+        System.out.println("=== DAO LIST ===");
+        List<DaoDef> all = DaoRegistry.all();
+        check(all.size() == 50, "expected 50 default Daos, got " + all.size());
+        HashSet<String> ids = new HashSet<>();
+        LinkedHashSet<String> groups = new LinkedHashSet<>();
+        for (DaoDef d : all) {
+            check(ids.add(d.id()), "duplicate Dao id: " + d.id());
+            check(!d.group().isEmpty(), d.id() + " has no group");
+            groups.add(d.group());
+        }
+        check(groups.size() == 5, "expected 5 groups, got " + groups);
+        check(DaoRegistry.find("fire") != null && DaoRegistry.find("fire").equals(DaoRegistry.find("Flame")),
+                "fire and Flame should be the same Dao");
+        check(DaoRegistry.find("chaos") != null && DaoRegistry.find("chaos_origin") != null
+                        && !DaoRegistry.find("chaos").equals(DaoRegistry.find("chaos_origin")),
+                "Chaos and Chaos Origin must be separate Daos");
+        check(DaoRegistry.find("Earthly Laws") != null, "names with spaces should be found");
+        check(DaoRegistry.find("banana") == null, "an unknown Dao should not be found");
+        String list = DaoRegistry.listText();
+        check(list.contains("Elemental:") && list.contains("killing_intent"), "the Dao list text looks wrong: " + list);
+
+        // every one of the 50 can actually be comprehended
+        for (DaoDef d : all) {
+            QiComponent c = new QiComponent();
+            String msg = CultivationLogic.comprehend(c, d.id(), 10);
+            check(msg.contains("First Insight") && c.getDao(d.id()) == 1_000L,
+                    d.id() + ": comprehension did not register: " + msg);
+        }
+    }
+
+    private static void growthTests() {
+        System.out.println();
+        System.out.println("=== GROWTH ===");
+        RealmDef previous = null;
+        for (RealmDef r : RealmLadder.all()) {
+            if (previous != null && previous.baseCost() > 0 && r.baseCost() > 0) {
+                check(r.baseCost() == 4L * previous.baseCost(),
+                        r.id() + ": qi base cost should be 4x the previous realm ("
+                                + previous.baseCost() + " -> " + r.baseCost() + ")");
+            }
+            previous = r;
+        }
+        RealmDef lastSense = null;
+        for (RealmDef r : RealmLadder.all()) {
+            if (r.senseBaseCost() > 0) {
+                if (lastSense != null) {
+                    check(r.senseBaseCost() == 4L * lastSense.senseBaseCost(),
+                            r.id() + ": sense base cost should be 4x the previous sense realm");
+                }
+                lastSense = r;
+            }
+        }
+        for (RealmDef r : RealmLadder.all()) {
+            long top = RealmLadder.costToAdvance(r, r.hardCap());
+            check(top > 0 && top < Long.MAX_VALUE / 1_000,
+                    r.id() + ": the top-level qi cost is too close to the limit of long: " + top);
+        }
     }
 }

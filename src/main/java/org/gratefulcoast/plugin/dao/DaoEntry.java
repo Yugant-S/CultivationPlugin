@@ -14,22 +14,30 @@ public class DaoEntry {
                             (e, v) -> e.id = v, e -> e.id).add()
                     .append(new KeyedCodec<>("Name", Codec.STRING, false),
                             (e, v) -> e.name = v, e -> e.name).add()
+                    .append(new KeyedCodec<>("Group", Codec.STRING, false),
+                            (e, v) -> e.group = v, e -> e.group).add()
                     .build();
 
     private String id = "dao";
     private String name = "Dao";
+    private String group = "";
 
     public DaoEntry() {}
 
     public DaoEntry(String id, String name) {
+        this(id, name, "");
+    }
+
+    public DaoEntry(String id, String name, String group) {
         this.id = id;
         this.name = name;
+        this.group = group;
     }
 
     public DaoDef toDef() {
         String safeId = clean(id);
         String safeName = (name == null || name.isBlank()) ? safeId : name;
-        return new DaoDef(safeId, safeName);
+        return new DaoDef(safeId, safeName, group == null ? "" : group.trim());
     }
 
     /** Ids are lower case letters, digits and underscores only. */

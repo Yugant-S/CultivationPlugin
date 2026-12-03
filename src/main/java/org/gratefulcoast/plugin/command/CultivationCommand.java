@@ -18,6 +18,7 @@ import org.gratefulcoast.plugin.power.PowerRating;
 import org.gratefulcoast.plugin.stats.Stat;
 import org.gratefulcoast.plugin.stats.StatCalculator;
 import org.gratefulcoast.plugin.util.Numbers;
+import org.gratefulcoast.plugin.dao.DaoRegistry;
 
 import javax.annotation.Nonnull;
 import java.util.Map;
@@ -40,6 +41,7 @@ public class CultivationCommand extends AbstractCommand {
         this.addSubCommand(new Choose());
         this.addSubCommand(new Token());
         this.addSubCommand(new Comprehend());
+        this.addSubCommand(new Daos());
         this.setPermissionGroups(new String[]{"hytale:None"});
     }
 
@@ -213,6 +215,15 @@ public class CultivationCommand extends AbstractCommand {
         @Override protected String run(CommandContext ctx, Store<EntityStore> store,
                                        Ref<EntityStore> ref, QiComponent c) {
             return CultivationLogic.comprehend(c, this.daoArg.get(ctx), this.amountArg.get(ctx));
+        }
+    }
+
+    private static final class Daos extends PlayerSub {
+        Daos() { super("daos", "List the Daos you can comprehend.", "dl"); }
+
+        @Override protected String run(CommandContext ctx, Store<EntityStore> store,
+                                       Ref<EntityStore> ref, QiComponent c) {
+            return DaoRegistry.listText();
         }
     }
 }

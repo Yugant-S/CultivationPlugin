@@ -4,6 +4,9 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 
 public final class DaoRegistry {
 
@@ -48,6 +51,20 @@ public final class DaoRegistry {
         for (DaoDef d : daos) {
             if (sb.length() > 0) sb.append(", ");
             sb.append(d.id());
+        }
+        return sb.toString();
+    }
+
+    /** One line per group, listing the ids. */
+    public static String listText() {
+        Map<String, List<String>> groups = new LinkedHashMap<>();
+        for (DaoDef d : daos) {
+            String group = d.group().isEmpty() ? "Other" : d.group();
+            groups.computeIfAbsent(group, k -> new ArrayList<>()).add(d.id());
+        }
+        StringBuilder sb = new StringBuilder("Daos you can comprehend (use the id):");
+        for (Map.Entry<String, List<String>> e : groups.entrySet()) {
+            sb.append("\n").append(e.getKey()).append(": ").append(String.join(", ", e.getValue()));
         }
         return sb.toString();
     }

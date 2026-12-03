@@ -31,15 +31,15 @@ public class RealmLadderConfig {
         return new RealmEntry[]{
                 new RealmEntry("houtian",     "Houtian (Acquired)", 9,  9, 0,    true),
                 new RealmEntry("xiantian",    "Xiantian (Innate)",  9,  9, 200,  false),
-                new RealmEntry("qi_refining", "Qi Refining",        13, 9, 2000, false),
-                new RealmEntry("foundation", "Foundation Establishment", 9, 9, 20000, false,
+                new RealmEntry("qi_refining", "Qi Refining",        13, 9, 800,  false),
+                new RealmEntry("foundation",  "Foundation Establishment", 9, 9, 3200, false,
                         new EntryOptionEntry[]{
                                 new EntryOptionEntry("human",    "Human Foundation",    9,  "",                     0.0f),
                                 new EntryOptionEntry("earthly",  "Earthly Foundation",  11, "foundation_pill_high", 0.5f),
                                 new EntryOptionEntry("heavenly", "Heavenly Foundation", 13, "heavenly_treasure",    1.5f)
                         }).withSense(100),
-                new RealmEntry("golden_core", "Golden Core", 18, 9, 200000, false)
-                        .withSense(1000)
+                new RealmEntry("golden_core", "Golden Core", 18, 9, 12800, false)
+                        .withSense(400)
                         .withExtraLevelName("Revolution")
                         .withTiers(new LevelTierEntry[]{
                         new LevelTierEntry("low_core",       "Low-Grade Core",  10, 0.2f),
@@ -47,8 +47,8 @@ public class RealmLadderConfig {
                         new LevelTierEntry("high_core",      "High-Grade Core", 16, 1.0f),
                         new LevelTierEntry("legendary_core", "Legendary Core",  18, 2.0f)
                 }),
-                new RealmEntry("nascent_soul", "Nascent Soul", 9, 9, 2000000, false)
-                        .withSense(10000)
+                new RealmEntry("nascent_soul", "Nascent Soul", 9, 9, 51200, false)
+                        .withSense(1600)
                         .withEntryComprehension(0.1f)
         };
     }

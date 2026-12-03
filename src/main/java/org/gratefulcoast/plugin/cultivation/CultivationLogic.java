@@ -292,7 +292,7 @@ public final class CultivationLogic {
         for (DaoDef d : DaoRegistry.all()) {
             long units = c.getDao(d.id());
             if (units > 0) {
-                sb.append("\n").append(d.name()).append(" Dao: ")
+                sb.append("\nDao of ").append(d.name()).append(": ")
                         .append(DaoStates.percent(units)).append(" - ").append(DaoStates.stateName(units));
             }
         }
@@ -356,14 +356,14 @@ public final class CultivationLogic {
     /** TEST ONLY: stands in for real comprehension. The amount is in hundredths of a percent. */
     public static String comprehend(QiComponent c, String daoName, int hundredths) {
         DaoDef dao = DaoRegistry.find(daoName);
-        if (dao == null) return "Unknown Dao. Choose from: " + DaoRegistry.idList() + ".";
+        if (dao == null) return "Unknown Dao. Use /cultivation daos to see the list.";
         if (hundredths <= 0 || hundredths > 10_000) {
             return "Amount must be between 1 and 10000 (hundredths of a percent, so 10 means 0.10%).";
         }
         long before = c.getDao(dao.id());
         long after = Math.min(DaoStates.FULL, before + hundredths * 100L);
         c.setDao(dao.id(), after);
-        String text = "Your " + dao.name() + " Dao comprehension: " + DaoStates.percent(after)
+        String text = "Your Dao of " + dao.name() + " comprehension: " + DaoStates.percent(after)
                 + " (" + DaoStates.stateName(after) + ")";
         String milestone = DaoStates.milestoneCrossed(before, after);
         if (!milestone.isEmpty()) text += "\nMilestone reached: " + milestone + "!";
