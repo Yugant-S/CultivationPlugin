@@ -24,6 +24,8 @@ public class DivineAbilityEntry {
                             (e, v) -> e.statPercent = v, e -> e.statPercent).add()
                     .append(new KeyedCodec<>("MinRealm", Codec.STRING, false),
                             (e, v) -> e.minRealm = v, e -> e.minRealm).add()
+                    .append(new KeyedCodec<>("Description", Codec.STRING, false),
+                            (e, v) -> e.description = v, e -> e.description).add()
                     .build();
 
     private String id = "ability";
@@ -33,11 +35,17 @@ public class DivineAbilityEntry {
     private int fragments = 50;
     private float statPercent = 0.0f;
     private String minRealm = "divinity_transformation";   // realm id, or empty for none
+    private String description = "";
 
     public DivineAbilityEntry() {}
 
     public DivineAbilityEntry(String id, String name, String dao, float minComprehension,
                               int fragments, float statPercent, String minRealm) {
+        this(id, name, dao, minComprehension, fragments, statPercent, minRealm, "");
+    }
+
+    public DivineAbilityEntry(String id, String name, String dao, float minComprehension,
+                              int fragments, float statPercent, String minRealm, String description) {
         this.id = id;
         this.name = name;
         this.dao = dao;
@@ -45,6 +53,7 @@ public class DivineAbilityEntry {
         this.fragments = fragments;
         this.statPercent = statPercent;
         this.minRealm = minRealm;
+        this.description = description;
     }
 
     public DivineAbilityDef toDef() {
@@ -54,7 +63,8 @@ public class DivineAbilityEntry {
         String safeRealm = (minRealm == null || minRealm.isBlank()) ? "" : minRealm.trim();
         return new DivineAbilityDef(safeId, safeName, safeDao,
                 Math.max(0L, Math.round(minComprehension * 10_000.0)),
-                Math.max(1, fragments), Math.max(-0.9, statPercent), safeRealm);
+                Math.max(1, fragments), Math.max(-0.9, statPercent), safeRealm,
+                description == null ? "" : description.trim());
     }
 
     private static String clean(String s, String fallback) {

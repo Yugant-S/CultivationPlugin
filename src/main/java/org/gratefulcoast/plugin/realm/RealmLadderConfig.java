@@ -52,7 +52,10 @@ public class RealmLadderConfig {
                         .withEntryComprehension(0.1f),
                 new RealmEntry("divinity_transformation", "Divinity Transformation", 9, 9, 204800, false)
                         .withSense(6400)
-                        .withEntryComprehension(1.0f)
+                        .withEntryComprehension(1.0f),
+                new RealmEntry("void_refinement", "Void Refinement", 9, 9, 819200, false)
+                        .withSense(25600)
+                        .withEntryComprehension(10.0f)
         };
     }
 }

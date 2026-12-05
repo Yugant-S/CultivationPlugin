@@ -55,15 +55,23 @@ public final class DivineLogic {
         c.removeFragments(a.id(), a.fragments());
         c.addDivine(a.id());
         String bonus = a.statPercent() != 0 ? String.format(" (stats %+.0f%%)", a.statPercent() * 100) : "";
-        return "You forge " + a.name() + " from the law you have comprehended!" + bonus;
+        String text = "You forge " + a.name() + " from the law you have comprehended!" + bonus;
+        if (!a.description().isEmpty()) text += "\n" + a.description();
+        return text;
     }
 
     public static String listText(QiComponent c) {
         StringBuilder sb = new StringBuilder("Divine abilities:");
         int owned = 0;
+        int hidden = 0;
         for (DivineAbilityDef a : DivineRegistry.all()) {
+            boolean has = c.hasDivine(a.id());
+            if (!has && !realmOk(c, a)) {   // not reachable in your realm yet: only counted
+                hidden++;
+                continue;
+            }
             sb.append("\n- ").append(a.id()).append(": ").append(a.name()).append(" - ");
-            if (c.hasDivine(a.id())) {
+            if (has) {
                 owned++;
                 sb.append("OWNED");
             } else {
@@ -74,6 +82,7 @@ public final class DivineLogic {
                 sb.append(String.format(" [stats %+.0f%%]", a.statPercent() * 100));
             }
         }
+        if (hidden > 0) sb.append("\n").append(hidden).append(" more unlock in later realms.");
         sb.append("\nOwned: ").append(owned).append("/").append(DivineRegistry.all().size());
         return sb.toString();
     }
